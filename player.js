@@ -1,0 +1,302 @@
+import { base, level } from "./floors";
+import { stations, patrol } from "./exam";
+import { fitInvigilator } from "./models";
+import { poseRig, firstPersonArms } from "./poses";
+import { groundHeight } from "./layout";
+import { locomotion } from "./motion";
+import * as T from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { clone } from "three/addons/utils/SkeletonUtils.js";
+const loader = new GLTFLoader(),
+  models = new Map();
+function model(name) {
+  if (!models.has(name))
+    models.set(name, loader.loadAsync("/art/" + name + ".glb"));
+  return models.get(name);
+}
+export function createStudent(
+  scene,
+  name = "arjun",
+  tint = 0xffffff,
+  controlled = false,
+  role = "walker",
+) {
+  const root = new T.Group();
+  scene.add(root);
+  let drive,
+    rig,
+    showArms,
+    reaction,
+    mixer,
+    idle,
+    walk,
+    moving = false;
+  const ready = model(name).then(async (gltf) => {
+    const actor = clone(gltf.scene);
+    actor.rotation.y = Math.PI;
+    actor.traverse((o) => {
+      if (!o.isMesh) return;
+      o.frustumCulled = false;
+      o.castShadow = false;
+      o.receiveShadow = true;
+      if (o.name.includes("Outfit")) {
+        o.material = o.material.clone();
+        o.material.color.setHex(tint);
+      }
+      o.material.roughness = 0.87;
+    });
+    root.add(actor);
+    rig = poseRig(actor);
+    if (role === "seated") return;
+    if (role === "teacher") await fitInvigilator(actor);
+    mixer = new T.AnimationMixer(actor);
+    function action(name) {
+      const clip = T.AnimationClip.findByName(gltf.animations, name).clone();
+      clip.tracks = clip.tracks.filter(
+        (t) =>
+          t.name.endsWith(".quaternion") || t.name.endsWith("Hips.position"),
+      );
+      const hips = clip.tracks.find((t) => t.name.endsWith("Hips.position"));
+      if (hips)
+        for (let i = 0; i < hips.values.length; i += 3) {
+          hips.values[i] = 0;
+          hips.values[i + 2] = 0;
+        }
+      return mixer.clipAction(clip);
+    }
+    walk = action("Walk");
+    if (name === "arjun") {
+      idle = action("Idle");
+      idle.play();
+      if (controlled) {
+        drive = locomotion(actor, mixer, idle, walk);
+        showArms = firstPersonArms(actor);
+      }
+    } else {
+      moving = true;
+      walk.play();
+    }
+  });
+  return {
+    root,
+    ready,
+    role,
+    react(angle, side) {
+      reaction = { t: 0, angle, side };
+    },
+    get reacting() {
+      return !!reaction;
+    },
+    response(dt) {
+      if (!reaction || !rig) return;
+      reaction.t += dt;
+      if (role === "seated" && root.visible) rig.restorePose();
+      if (reaction.t >= 0.67 || !root.visible) {
+        reaction = null;
+        if (role !== "teacher" && role !== "seated") rig.forgetPose();
+        return;
+      }
+      rig.flinch(
+        reaction.t,
+        reaction.angle - root.rotation.y,
+        reaction.side,
+        role === "seated",
+      );
+    },
+    armView(enabled) {
+      showArms?.(enabled);
+    },
+    strike(t, side, first) {
+      rig?.punch(t, side, first);
+      showArms?.(first);
+      if (first) root.visible = true;
+    },
+    study(time, index) {
+      rig?.seated(time, index);
+      rig?.savePose();
+    },
+    inspect(dt, looking, time) {
+      rig?.inspect(dt, looking, time);
+    },
+    animate(dt, speed, jump, vy, turn, grade) {
+      rig?.restorePose();
+      if (drive) {
+        const contact = drive(dt, speed, jump, vy, turn, grade);
+        rig.savePose();
+        return contact;
+      }
+      if (!mixer) return;
+      const next = speed > 0.35;
+      if (idle && next !== moving) {
+        moving = next;
+        const a = moving ? walk : idle,
+          b = moving ? idle : walk;
+        b.fadeOut(0.2);
+        a.reset().fadeIn(0.2).play();
+      }
+      walk.timeScale = jump ? 0.4 : Math.min(2.1, speed / 1.48);
+      mixer.update(dt);
+      if (role === "teacher" || reaction) rig.savePose();
+    },
+  };
+}
+export function pedestrians(scene, shadowTexture) {
+  const paths = [
+    [-90, -40, 60, -40, 1.28],
+    [-84, -39, 68, -39, 1.28],
+    [59, -32, -89, -32, 1.21],
+    [65, -100, 65, -24, 1.26],
+    [66, -24, 66, -97, 1.41],
+    [29, -31, -74, -31, 1.31],
+    [-53, -42, -53, -96, 1.27],
+    [-54, -92, -54, -37, 1.44],
+    [-14, -32, 59, -32, 1.19],
+    [-31, -104, 20, -104, 1.4],
+    [-30, -105, 21, -105, 1.4],
+    [9, -109, -25, -109, 1.25],
+    [-4, -118, -4, -96, 1.28],
+    [-13, -103, -13, -118, 1.4],
+    [-24, -94, 34, -94, 1.22],
+  ];
+  const people = [];
+  const students = paths.map((_, i) =>
+    createStudent(
+      scene,
+      ["ethan", "priya", "carlos"][i % 3],
+      [0xffffff, 0xfff2df, 0xb7d5ff, 0xdec3c1, 0x8aa3bb][i % 5],
+    ),
+  );
+  // Quiet routes keep the centre of the foyer and both landings unobstructed.
+  const locals = [
+    [-4.85, 6.73, -4.85, 6.73, 0, "arjun", 0x84a4ab],
+    [-20.74, 10.68, -12.04, 10.68, 0, "priya", 0xffdf92],
+    [-20.8, 15.62, -12.8, 15.62, 6, "ethan", 0xcceee3],
+    [-15.3, 14.78, -9.02, 14.78, 7, "priya", 0xddf6fe],
+    [-20.7, 14.91, -10.04, 14.91, 1, "ethan", 0xfffaff],
+    [10.5, 11.99, 19.56, 11.99, 0, "carlos", 0x9fbbcc],
+    [20.25, 5.33, 20.25, 10.91, 1, "arjun", 0xb8bfc6],
+    [-6.14, 1.04, 5.8, 1.04, 1, "priya", 0xbda995],
+  ].map(([x, d, X, D, f, name, tint]) => {
+    const model = createStudent(scene, name, tint);
+    people.push(model);
+    const shadow = new T.Mesh(
+      new T.PlaneGeometry(1.25, 0.88),
+      new T.MeshBasicMaterial({
+        map: shadowTexture,
+        transparent: true,
+        depthWrite: false,
+      }),
+    );
+    shadow.rotation.x = -Math.PI / 2;
+    scene.add(shadow);
+    return (time, dt, pos) => {
+      const distance = Math.hypot(X - x, D - d);
+      const t = distance ? ((time * 1.12) / distance) % 2 : 0;
+      const u = 1 - Math.abs(1 - t);
+      const p = model.root.position;
+      p.set(x + (X - x) * u - 7, 2.53 + f * 4.25, -128 - d - (D - d) * u);
+      model.root.visible = shadow.visible =
+        pos.distanceToSquared(p) < 25 * 25 && Math.abs(p.y - pos.y) < 5;
+      if (!model.root.visible) return;
+      shadow.position.copy(p);
+      const goal = distance
+        ? Math.atan2(x - X, D - d) + (t > 1 ? Math.PI : 0)
+        : Math.PI;
+      const delta = goal - model.root.rotation.y;
+      model.root.rotation.y +=
+        Math.atan2(Math.sin(delta), Math.cos(delta)) * Math.min(1, dt * 9);
+      model.animate(dt, distance ? 1.12 : 0, false);
+    };
+  });
+
+  const invigilator = createStudent(scene, "priya", 0x396792, false, "teacher");
+  const sitting = stations.map(({ x, d }, k) => {
+    const pupil = createStudent(
+      scene,
+      ["carlos", "priya", "ethan", "arjun", "ethan", "priya", "arjun"][k % 7],
+      [0xd2f2ff, 0xfac8bd, 0x8eabab, 0xf3efeb, 0xbaccec][k % 5],
+      false,
+      "seated",
+    );
+    pupil.root.position.set(x - 0.741 - 7, base + level * 4 + 0.009, -128 - d);
+    pupil.root.rotation.y = -Math.PI / 2;
+    return pupil;
+  });
+  const floor4 = base + level * 4;
+  const shadow = new T.Mesh(
+    new T.PlaneGeometry(1.23, 0.94),
+    new T.MeshBasicMaterial({
+      map: shadowTexture,
+      transparent: true,
+      depthWrite: false,
+    }),
+  );
+  scene.add(shadow);
+  shadow.rotation.x = -Math.PI / 2;
+  let examTime = 0,
+    lastPose = -1,
+    active = false;
+  function examine(dt, onFloor) {
+    if (!onFloor && active === false) return;
+    const entering = onFloor && active !== true;
+    active = onFloor;
+    const teacher = invigilator.root;
+    teacher.visible = shadow.visible = onFloor;
+    if (!onFloor) {
+      for (const student of sitting) student.root.visible = false;
+      return;
+    }
+    examTime += dt;
+    const { x, d, heading, speed } = patrol(examTime);
+    teacher.position.set(x - 7, floor4 + 0.012, -128 - d);
+    shadow.position.copy(teacher.position);
+    const delta = heading - teacher.rotation.y;
+    teacher.rotation.y +=
+      Math.atan2(Math.sin(delta), Math.cos(delta)) *
+      (entering ? 1 : Math.min(1, dt * 7.4));
+    invigilator.animate(dt, speed, false);
+    invigilator.inspect(dt, speed === 0 ? 1 : 0, examTime);
+    if (entering || examTime - lastPose > 0.061) {
+      for (let i = 0; i < sitting.length; i++) {
+        sitting[i].root.visible = true;
+        sitting[i].study(examTime, i);
+      }
+      lastPose = examTime;
+    }
+  }
+  let initialized = false;
+  people.push(...students, invigilator, ...sitting);
+  const update = (time, dt, pos, floor) => {
+    if (!initialized) {
+      for (const pupil of sitting) pupil.root.visible = false;
+      invigilator.root.visible = shadow.visible = false;
+      initialized = true;
+    }
+    examine(dt, floor === 4);
+    for (const update of locals) update(time, dt, pos);
+    paths.forEach(([x, z, u, v, speed], i) => {
+      const length = Math.hypot(x - u, z - v),
+        t = ((time * speed) / length) % 2,
+        f = 1 - Math.abs(1 - t);
+      const student = students[i],
+        root = student.root;
+      root.position.set(x + (u - x) * f, 0.02, z + (v - z) * f);
+      root.position.y += groundHeight(root.position.x, root.position.z);
+      root.visible =
+        (floor === null || (floor === 0 && pos.z > -135)) &&
+        root.position.distanceToSquared(pos) < 58 * 58;
+      if (!root.visible) return;
+      const heading = Math.atan2(x - u, z - v) + (t > 1 ? Math.PI : 0);
+      const gap = heading - root.rotation.y;
+      root.rotation.y +=
+        Math.atan2(Math.sin(gap), Math.cos(gap)) * Math.min(1, dt * 10);
+
+      student.animate(dt, speed, false);
+    });
+    for (const person of people) if (person.reacting) person.response(dt);
+  };
+  // Positions the audio engine uses for nearby footsteps.
+  update.people = people;
+  update.ready = Promise.all(people.map((p) => p.ready));
+  return update;
+}

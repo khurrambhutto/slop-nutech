@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, user-scalable=no"
+    />
+    <title>NUTECH 360° · Campus Roam</title>
+    <link rel="icon" href="/seal.png" />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <div id="loading" role="status">
+      <img src="/seal.png" width="86" height="86" alt="NUTECH" /><strong
+        >Loading campus</strong
+      ><progress max="1"></progress>
+    </div>
+    <canvas id="world"></canvas>
+    <header>
+      <img src="/seal.png" alt="" id="seal" width="48" height="48" />
+      <div>
+        <div id="brand">NUTECH<span>360°</span></div>
+        <small>Islamabad</small>
+      </div>
+    </header>
+    <nav>
+      <div id="clock">
+        <svg viewBox="0 0 24 24" stroke="#ffce44">
+          <circle cx="12" cy="12" r="4" fill="#ffce44" />
+          <path
+            d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"
+          /></svg
+        ><b>05:20 PM</b>
+      </div>
+      <button id="camera" aria-label="Switch camera" title="Switch camera (V)">
+        <svg viewBox="0 0 24 24">
+          <path d="M3 7h4l2-3h6l2 3h4v13H3z" />
+          <circle cx="12" cy="13" r="4" />
+        </svg>
+      </button>
+      <button id="sound" aria-label="Turn sound on">
+        <svg viewBox="0 0 24 24">
+          <path d="M3 9h4l5-4v14l-5-4H3Z" />
+          <path id="waves" d="m16 10 5 5m0-5-5 5" />
+        </svg>
+      </button>
+      <button id="pause" aria-label="Pause">
+        <svg viewBox="0 0 24 24">
+          <path stroke-width="4" d="M8 6v12m8-12v12" />
+        </svg>
+      </button>
+    </nav>
+    <div id="radar">
+      <button id="map" aria-label="Open campus map">
+        <canvas width="400" height="400" id="mini"></canvas>
+      </button>
+      <div id="location">
+        <small
+          ><svg viewBox="0 0 24 24">
+            <path d="M12 22S4 14 4 9a8 8 0 1 1 16 0c0 5-8 13-8 13Z" />
+            <circle cx="12" cy="9" r="2.5" /></svg
+          ><span id="floorLabel">Campus</span></small
+        ><strong>Main Entrance</strong>
+      </div>
+    </div>
+    <aside>
+      <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</div>
+      <div><kbd>Shift</kbd> Sprint</div>
+      <div><kbd>Space</kbd> Jump</div>
+      <div><kbd>E</kbd> Interact</div>
+      <div><kbd>X</kbd> Punch</div>
+      <div><kbd>M</kbd> Map</div>
+    </aside>
+    <div id="touch">
+      <div id="pad"><i></i></div>
+      <button id="punch">Punch</button><button id="run">Run</button
+      ><button id="jump">Jump</button>
+    </div>
+    <button hidden id="interact"></button>
+    <div id="toast"></div>
+    <dialog>
+      <button id="close" aria-label="Close">
+        <svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" /></svg>
+      </button>
+      <section id="menu">
+        <small>NUTECH 360°</small>
+        <h1 id="menuTitle">Paused</h1>
+        <div class="menuGrid">
+          <button id="resume">Resume</button>
+          <button id="travel">Campus map</button>
+          <button id="view">Switch camera</button>
+          <button id="quality">Graphics · Auto</button>
+        </div>
+        <p id="qualityInfo"></p>
+        <div class="guide">
+          <h2>Controls</h2>
+          <dl class="desktopHelp">
+            <div>
+              <dt>Walk</dt>
+              <dd>WASD / arrows</dd>
+            </div>
+            <div>
+              <dt>Look around</dt>
+              <dd>Drag / J L</dd>
+            </div>
+            <div>
+              <dt>Sprint</dt>
+              <dd>Shift</dd>
+            </div>
+            <div>
+              <dt>Jump</dt>
+              <dd>Space</dd>
+            </div>
+            <div>
+              <dt>Interact</dt>
+              <dd>E</dd>
+            </div>
+            <div>
+              <dt>Punch</dt>
+              <dd>X / click</dd>
+            </div>
+            <div>
+              <dt>Map</dt>
+              <dd>M</dd>
+            </div>
+            <div>
+              <dt>Turn around</dt>
+              <dd>Q</dd>
+            </div>
+            <div>
+              <dt>Camera</dt>
+              <dd>V</dd>
+            </div>
+            <div>
+              <dt>Hide display</dt>
+              <dd>H</dd>
+            </div>
+            <div>
+              <dt>Fullscreen</dt>
+              <dd>F</dd>
+            </div>
+            <div>
+              <dt>Pause</dt>
+              <dd>P</dd>
+            </div>
+          </dl>
+          <p class="desktopHelp">
+            Click once to capture the mouse. Click again to punch. Press Esc to
+            release the mouse or close a menu.
+          </p>
+          <p class="mobileHelp">
+            Use the left stick to move. Drag on the right to look around. Tap a
+            prompt to interact and the mini-map to travel.
+          </p>
+        </div>
+        <p class="tip">
+          Step inside a lift in the Academic Block and choose a floor. The
+          library spans levels 6 and 7.
+        </p>
+      </section>
+      <section id="lift" hidden>
+        <small>Academic Block</small>
+        <h1 id="liftTitle">Choose a floor</h1>
+        <div id="liftStops"></div>
+      </section>
+      <section id="atlas" hidden>
+        <div class="mapSheet">
+          <small>NUTECH 360° &nbsp; / &nbsp; ISLAMABAD</small>
+          <h1 id="mapTitle">Campus map</h1>
+          <canvas
+            width="940"
+            height="900"
+            id="big"
+            aria-label="North-up campus map. All numbered pins are listed in the directory."
+          ></canvas>
+          <div class="legend">
+            <span
+              ><svg viewBox="0 0 24 24"><path d="m12 2 9 20-9-4-9 4z" /></svg>
+              You are here</span
+            >
+            <span>Choose a pin to travel</span>
+          </div>
+        </div>
+        <div class="directory">
+          <div class="progress">
+            <h2>Fast travel</h2>
+            <span id="visits"></span>
+            <div><i id="visitBar"></i></div>
+          </div>
+          <h3>Outdoors</h3>
+          <div id="places"></div>
+          <h3>Academic Block</h3>
+          <div id="indoorPlaces"></div>
+          <h3>Admin Block</h3>
+          <div id="adminPlaces"></div>
+        </div>
+      </section>
+    </dialog>
+    <script type="module" src="/main.js"></script>
+  </body>
+</html>

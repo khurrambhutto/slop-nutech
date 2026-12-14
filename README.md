@@ -1,0 +1,79 @@
+# NUTECH 360°
+
+Walk around a 3D interpretation of the National University of Technology in Islamabad. The game runs in a WebGL 2 browser with local Three.js assets. The editable asset pipeline uses C++17 and Blender 4.3.
+
+![Academic Block courtyard](docs/courtyard.jpg)
+
+## Run locally
+
+Use a recent Node.js release supported by Vite 8, such as Node 22.12 or newer.
+
+```sh
+npm ci
+npm start
+```
+
+Open the URL printed by Vite. Build the static site with `npm run build`. The files in `dist/` are ready for a web server. Hardware acceleration is recommended.
+
+## Around campus
+
+The game starts in front of the Academic Block. Hold W to climb the steps and enter through the automatic doors. Use either lift in the atrium, then press E to choose a floor. The map also has shortcuts to rooms and numbered outdoor landmarks.
+
+| Building | Level             | Destinations                                                                           |
+| -------- | ----------------- | -------------------------------------------------------------------------------------- |
+| Academic | Ground            | Atrium, café to the left, computer lab to the right                                    |
+| Academic | 1                 | Upper gallery, student lounge and classroom                                            |
+| Academic | 4                 | Computer lab with an exam in progress, 18 seated students and a patrolling invigilator |
+| Academic | 6                 | Library, circulation desk, book stacks and lounge                                      |
+| Academic | 7                 | Library reading room, quiet study tables and upper gallery                             |
+| Admin    | Terrace and lobby | Auditorium, stage, gallery and lobby                                                   |
+
+The lower library and the upper reading room share a spiral staircase. Walk to its landing and use the interaction prompt. The large auditorium has two side stairways to the stage. Its side exits lead to the Admin Block lobby. Use E inside the hall to switch projections.
+
+![Auditorium in the Admin Block](docs/auditorium.jpg)
+
+| Control                            | Action                                                                         |
+| ---------------------------------- | ------------------------------------------------------------------------------ |
+| WASD or arrow keys                 | Walk                                                                           |
+| Shift, Space                       | Sprint, jump                                                                   |
+| Drag or move the captured mouse    | Look around                                                                    |
+| Click, Esc                         | Capture or release the mouse                                                   |
+| J and L, Q                         | Look left and right, turn around                                               |
+| E                                  | Use the lift, order chai, toggle a projector or interact with the current room |
+| X or click with the mouse captured | Punch once in the facing direction                                             |
+| V                                  | Switch first and third person                                                  |
+| M                                  | Open the map and fast travel                                                   |
+| P                                  | Pause and change graphics                                                      |
+| H, F                               | Hide the display, toggle fullscreen                                            |
+
+On touchscreens, move with the left stick and drag to look around. Tap the map, camera and action buttons. Audio starts on the first input. The speaker toggles sound. Visits and sound preferences are stored locally.
+
+## Assets and tools
+
+The game includes the generated `public/art/campus/models.glb`. The editable showroom is in [assets/Campus.blend](assets/Campus.blend). To rebuild, install a C++17 compiler and [uv](https://docs.astral.sh/uv/), then run `npm run assets` after installing npm packages. You can also set `BLENDER_PYTHON` to the path of a Python 3.11 interpreter with `bpy==4.3.0` and `numpy==1.26.4`.
+
+1. [campus.cpp](assets/source/campus.cpp) generates metric models including the canopy, bookcases, spiral staircase and ornamental screens.
+2. [build.py](assets/source/build.py) brings the geometry into Blender, builds the furniture, clothing and exterior props, bakes vertex colours and saves the editable scene.
+3. [pack.mjs](assets/source/pack.mjs) validates, quantizes and compresses the GLB using Meshopt. Repeated objects share geometry at runtime.
+
+## Verification
+
+The tests use Chrome with Playwright. They start and stop a development server automatically.
+
+```sh
+npm run build
+npm run test:all
+npm run benchmark
+```
+
+The test suite covers all map destinations, connected walking routes, both lifts, the spiral staircase, the exam patrol and punch interactions. Set `WIDTH`, `HEIGHT` and `QUALITY` for benchmarks. `BASE_URL` can point the smoke test and benchmark at an existing server. The movement and character tests use a local Vite module probe.
+
+## Reconstruction and credits
+
+This is an artistic reconstruction, with approximate footprints, heights, paths and interiors. The Admin Block and Academic Block are enterable. Other buildings are exterior landmarks. The lift stops represent the playable levels. Exam content, projections, furniture placement and connecting corridors are illustrative.
+
+- The [NUTECH tour](https://razee4315.github.io/nutech-tour/), [Google Maps satellite view](https://www.google.com/maps/@33.626035,73.01164,221m/data=!3m1!1e3) and [NUTECH orientation slides, page 73](https://nutech.edu.pk/wp-content/uploads/2023/10/NUTECH-Orientation-27-9-2023.pdf#page=73) informed the relative positions of buildings and walkways. The in-game map is drawn from local layout coordinates. The café, library floors, exam and auditorium reflect the supplied corrections and reference images.
+- [NUTECH Islamabad](https://nutech.edu.pk/) supplied the university seal. The [campus virtual tour](https://razee4315.github.io/nutech-tour/) informed the architecture and supplied the outdoor window reflection. The [university prospectus](https://nutech.edu.pk/files/Prospectus.pdf#page=92) provided library references. The game contains no panoramic room viewer. Check permissions for institutional photography and marks before public redistribution.
+- [Avatar Studio by Rohit Biradar](https://github.com/memoriesrohit/avatar-studio) provided the Blender-converted Microsoft Rocketbox characters and motion capture. The models are trimmed for local gameplay. See public/art/credits.md for the MIT notice.
+- [Poly Haven](https://polyhaven.com/) CC0 assets include Asphalt 02 and 04, Brick Wall 003, Herringbone Pavement 03, Jacaranda Tree foliage and bark, Leafy Grass, Kloppenheim 06 Pure Sky, Fine Grained Wood, Marble 01 and Terrazzo Tiles.
+- Three.js, Inter and Barlow Condensed via npm. Gentilis Bold from the [Three.js example fonts](https://github.com/mrdoob/three.js/tree/r170/examples/fonts) includes license metadata in the typeface file.

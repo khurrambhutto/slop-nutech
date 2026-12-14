@@ -1,0 +1,14 @@
+node_modules/
+dist/
+
+.wrangler/
+
+assets/build/
+*.blend[0-9]*
+assets/source/__pycache__/
+screenshots/
+test-results/
+.env
+.env.*
+*.log
+.DS_Store

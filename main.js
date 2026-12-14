@@ -1,0 +1,834 @@
+import { directory } from "./navigation";
+import {
+  makeAdmin,
+  adminPlaces,
+  inAdmin,
+  adminLocation,
+  adminHeight,
+} from "./admin";
+import { makePunch } from "./punch";
+import { bounds, groundHeight, outdoorLocation, paved } from "./layout";
+import { floorAt, stops } from "./floors";
+import { stairwell } from "./library";
+import { makeAtlas } from "./atlas";
+import { createFinish } from "./light";
+import { terraceHeight } from "./courtyard";
+import {
+  makeInterior,
+  base,
+  level,
+  destinations,
+  location as roomAt,
+} from "./interior";
+import * as T from "three";
+import { createCampus, paint, places, walls, trees } from "./campus";
+import { createStudent, pedestrians } from "./player";
+import { createAudio } from "./audio";
+const $ = (id) => document.getElementById(id);
+const canvas = $("world"),
+  scene = new T.Scene(),
+  camera = new T.PerspectiveCamera(70, 1, 0.045, 370);
+const renderer = new T.WebGLRenderer({
+  canvas,
+  antialias: true,
+  powerPreference: "high-performance",
+});
+const drawScene = createFinish(renderer, camera);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.autoUpdate = false;
+renderer.shadowMap.type = T.PCFShadowMap;
+scene.fog = new T.FogExp2(0xd0dbc9, 0.004);
+const sun = new T.DirectionalLight(0xffe7c9, 3.31);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, {
+  left: -46,
+  right: 46,
+  top: 46,
+  bottom: -46,
+  near: 1,
+  far: 180,
+});
+sun.shadow.normalBias = 0.036;
+sun.shadow.bias = -0.00024;
+scene.add(sun, sun.target, new T.HemisphereLight(0xcde1ff, 0xf2decb, 1.63));
+const skyMap = new T.TextureLoader().load("/art/dusk.jpg");
+skyMap.colorSpace = T.SRGBColorSpace;
+const sky = new T.Mesh(
+  new T.SphereGeometry(300, 64, 32),
+  new T.MeshBasicMaterial({ map: skyMap, side: T.BackSide, fog: false }),
+);
+sky.scale.x = -1;
+sky.rotation.y = -1.02;
+scene.add(sky);
+const exterior = new T.Group();
+scene.add(exterior);
+const outsideReady = createCampus(exterior);
+const atlas = makeAtlas(trees);
+const interior = makeInterior(scene);
+const admin = makeAdmin(scene);
+const player = createStudent(scene, "arjun", 0xffffff, true),
+  pos = player.root.position;
+const shadowTexture = paint(64, 64, (c) => {
+  let g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, "#15112699");
+  g.addColorStop(1, "#15112600");
+  c.fillStyle = g;
+  c.fillRect(0, 0, 64, 64);
+});
+const walkers = pedestrians(scene, shadowTexture);
+const assetsReady = Promise.all([
+  outsideReady,
+  interior.ready,
+  admin.ready,
+  player.ready,
+  walkers.ready,
+]).catch((error) => {
+  console.error(error);
+  document.querySelector("#loading strong").textContent =
+    "Could not load the campus models. Reload to try again.";
+  return null;
+});
+
+const sound = createAudio();
+const punch = makePunch(player, walkers.people, sound, clear);
+const blob = new T.Mesh(
+  new T.PlaneGeometry(1.36, 1),
+  new T.MeshBasicMaterial({
+    map: shadowTexture,
+    transparent: true,
+    depthWrite: false,
+  }),
+);
+blob.rotation.x = -Math.PI / 2;
+scene.add(blob);
+const dialog = document.querySelector("dialog"),
+  keys = new Set(),
+  pi = Math.PI;
+let yaw = 0,
+  pitch = 0.038,
+  first = false,
+  vertical = 0,
+  speed = 0,
+  stickX = 0,
+  stickZ = 0,
+  run = false,
+  drag = null,
+  toastId,
+  quality = 0,
+  cameraLength = 5,
+  ratio = 1.25;
+const clamp = T.MathUtils.clamp;
+function resize() {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setPixelRatio(
+    Math.min(devicePixelRatio, ratio, 3840 / innerWidth, 2304 / innerHeight),
+  );
+  renderer.setSize(innerWidth, innerHeight, false);
+}
+onresize = resize;
+resize();
+function toast(message) {
+  $("toast").textContent = message;
+  $("toast").style.opacity = 1;
+  clearTimeout(toastId);
+  toastId = setTimeout(() => ($("toast").style.opacity = 0), 1700);
+}
+let climb = null,
+  floorY = 0,
+  action = null,
+  area = null;
+function strike() {
+  if (!lastFrame || dialog.open || inLift || climb || interior.riding()) return;
+  punch.start(yaw);
+}
+$("punch").onpointerdown = strike;
+function use() {
+  if (punch.active) return;
+  const action = inAdmin(pos.x, pos.z)
+    ? admin.interact(pos)
+    : area
+      ? interior.interact(pos.x + 7, -pos.z - 128, floorY)
+      : null;
+  if (action && !climb && !interior.riding()) {
+    if (action.kind === "lift") return menu(false, true);
+    if (action.kind === "spiral") {
+      climb = {
+        time: 0,
+        up: floorAt(floorY) === 6,
+        x: pos.x,
+        d: -pos.z - 128,
+        yaw,
+      };
+      reset();
+      return;
+    }
+    const message = action.run();
+    toast(message);
+    sound.action(message);
+  }
+}
+$("interact").onclick = use;
+function localRoom() {
+  if (inAdmin(pos.x, pos.z)) return adminLocation(pos.x, pos.z);
+  return floorY >= base ? roomAt(pos.x + 7, -pos.z - 128, floorY) : null;
+}
+function reset() {
+  keys.clear();
+  drag = null;
+  stickX = stickZ = 0;
+  run = false;
+  $("pad").firstChild.style.transform = "";
+}
+let lastFrame = false;
+function teleport(i) {
+  interior.cancel();
+  punch.cancel();
+  climb = null;
+  player.root.visible = !first;
+  const office = i >= places.length + destinations.length;
+  const indoors = i >= places.length && !office;
+  const [, x, z, f, a0] = office
+    ? adminPlaces[i - places.length - destinations.length]
+    : indoors
+      ? destinations[i - places.length]
+      : places[i];
+  const a = indoors ? a0 : f;
+  floorY = indoors ? base + level * f : terrain(x, z);
+  pos.set(indoors ? x - 7 : x, floorY, indoors ? -128 - z : z);
+  area = localRoom();
+  action = null;
+  updateMapSoon();
+  $("toast").style.opacity = 0;
+
+  yaw = a;
+  pitch = office
+    ? a0
+    : indoors
+      ? f === 6
+        ? 0.012
+        : -0.035
+      : i === 3
+        ? 0.309
+        : i === 4
+          ? 0.146
+          : i === 5
+            ? 0.203
+            : i === 7
+              ? 0.29
+              : i === 2
+                ? 0.108
+                : i
+                  ? 0.055
+                  : 0.063;
+  vertical = speed = 0;
+  player.root.rotation.y = a;
+  dialog.close();
+  reset();
+  cameraLength = 5;
+  if (lastFrame) sound.whoosh();
+}
+teleport(3);
+function updateMapSoon() {
+  if (lastFrame) update = -500;
+}
+const travel = directory(atlas, teleport, (i) => drawMap(true, i));
+function chooseFloor(to) {
+  if (!interior.selectFloor(pos.x + 7, -pos.z - 128, floorY, to)) return;
+  dialog.close();
+  reset();
+  yaw = pi;
+  pitch = 0;
+  sound.action("Lift in motion");
+  toast("Going to " + (to ? "level " + to : "the ground floor"));
+}
+for (const { floor, label, rooms } of stops.toReversed()) {
+  const button = document.createElement("button");
+  button.dataset.floor = floor;
+  button.innerHTML =
+    "<b>" +
+    (floor || "G") +
+    "</b><span>" +
+    label +
+    "<small>" +
+    rooms +
+    "</small></span>";
+  button.onclick = () => chooseFloor(floor);
+  $("liftStops").append(button);
+}
+function menu(map = false, lift = false) {
+  reset();
+  document.exitPointerLock?.();
+  dialog.dataset.mode = map ? "atlas" : lift ? "lift" : "menu";
+  const title = map ? "mapTitle" : lift ? "liftTitle" : "menuTitle";
+  dialog.setAttribute("aria-labelledby", title);
+  $("atlas").hidden = !map;
+  $("menu").hidden = map || lift;
+  $("lift").hidden = !lift;
+  if (lift)
+    for (const button of $("liftStops").children)
+      button.disabled = Number(button.dataset.floor) === floorAt(floorY);
+  if (map) {
+    travel.reset();
+    drawMap(true);
+  }
+  dialog.showModal();
+  dialog.scrollTop = 0;
+  sound.pause(true);
+}
+dialog.addEventListener("close", () => sound.pause(false));
+dialog.addEventListener(
+  "click",
+  (e) => e.target.closest("button") && sound.click(),
+);
+$("map").onclick = $("travel").onclick = () => menu(true);
+$("pause").onclick = () => menu();
+$("close").onclick = $("resume").onclick = () => dialog.close();
+$("quality").onclick = () => {
+  quality = (quality + 1) % 3;
+  ratio = [1.25, 0.72, 1.5][quality];
+  renderer.shadowMap.enabled = quality !== 1;
+  sun.shadow.needsUpdate = true;
+  $("quality").textContent =
+    "Graphics · " + ["Auto", "Performance", "High"][quality];
+  resize();
+};
+function cameraMode() {
+  first = !first;
+  player.root.visible = !first;
+  player.armView(false);
+  toast(first ? "First person" : "Third person");
+}
+$("camera").onclick = cameraMode;
+$("view").onclick = () => {
+  cameraMode();
+  dialog.close();
+};
+function jump() {
+  if (climb) return;
+  if (
+    area &&
+    (interior.riding() || (-pos.z - 128 > 9.4 && Math.abs(pos.x + 7) < 2.45))
+  )
+    return;
+  if (pos.y <= terrain(pos.x, pos.z) + 0.01) {
+    vertical = 6.1;
+    sound.jump(surface());
+  }
+}
+onkeydown = (e) => {
+  if (e.repeat) return;
+  if (["KeyM", "KeyP"].includes(e.code)) {
+    dialog.open ? dialog.close() : menu(e.code === "KeyM");
+    return;
+  }
+  if (dialog.open) {
+    if (!$("lift").hidden && /^[01467gG]$/.test(e.key))
+      chooseFloor(Number(e.key) || 0);
+    return;
+  }
+  if (climb || interior.riding()) return;
+  if (e.code === "Space") {
+    e.preventDefault();
+    jump();
+  }
+  if (e.code === "KeyF") {
+    const toggle = document.fullscreenElement
+      ? document.exitFullscreen()
+      : document.documentElement.requestFullscreen?.();
+    toggle?.catch(() => toast("Fullscreen unavailable"));
+  }
+  if (e.code === "KeyV") cameraMode();
+  if (e.code === "KeyE") use();
+  if (e.code === "KeyX") strike();
+  if (e.code === "KeyQ") yaw += Math.PI;
+  if (e.code === "KeyH") document.body.classList.toggle("cinematic");
+  keys.add(e.code);
+};
+onkeyup = (e) => keys.delete(e.code);
+onblur = reset;
+canvas.onpointerdown = (e) => {
+  if (
+    e.pointerType === "mouse" &&
+    e.button === 0 &&
+    document.pointerLockElement === canvas
+  ) {
+    strike();
+    return;
+  }
+  drag = e;
+  canvas.setPointerCapture(e.pointerId);
+};
+canvas.onpointermove = (e) => {
+  if (document.pointerLockElement !== canvas && drag?.pointerId !== e.pointerId)
+    return;
+  let dx = drag ? e.clientX - drag.clientX : e.movementX,
+    dy = drag ? e.clientY - drag.clientY : e.movementY;
+  if (drag) drag = e;
+  if (document.pointerLockElement) {
+    dx = e.movementX;
+    dy = e.movementY;
+  }
+  yaw -= dx * 0.0036;
+  pitch = clamp(pitch - dy * 0.003, -1.12, first ? 1.18 : 0.37);
+};
+canvas.onpointerup = canvas.onpointercancel = () => (drag = null);
+canvas.onclick = (e) => {
+  if (e.pointerType === "mouse" && !document.pointerLockElement)
+    canvas.requestPointerLock?.()?.catch(() => toast("Drag to look around"));
+};
+$("jump").onpointerdown = jump;
+$("run").onpointerdown = (e) => {
+  run = true;
+  e.target.setPointerCapture(e.pointerId);
+};
+$("run").onlostpointercapture = () => (run = false);
+const pad = $("pad");
+pad.onpointerdown = (e) => {
+  pad.setPointerCapture(e.pointerId);
+  pad.onpointermove(e);
+};
+pad.onpointermove = (e) => {
+  if (!pad.hasPointerCapture(e.pointerId)) return;
+  const r = pad.getBoundingClientRect(),
+    x = e.clientX - r.x - 54,
+    z = e.clientY - r.y - 54,
+    d = Math.max(36, Math.hypot(x, z));
+  stickX = x / d;
+  stickZ = z / d;
+  pad.firstChild.style.transform =
+    "translate(" + stickX * 36 + "px," + stickZ * 36 + "px)";
+};
+pad.onlostpointercapture = () => {
+  stickX = stickZ = 0;
+  pad.firstChild.style.transform = "";
+};
+function clear(x, z, r, camera = false) {
+  // Test the doorway on both sides of the shell before exterior wall padding.
+  if (inAdmin(x, z) || inAdmin(pos.x, pos.z))
+    return admin.pass(x, z, r, camera);
+  if (
+    Math.abs(z + 77) < 13.5 &&
+    ((x >= -22 - r && x < -22) || (x > 47 && x <= 47 + r))
+  )
+    return admin.pass(x, z, r, camera);
+  const d = -z - 128,
+    u = x + 7;
+  if (d >= 0 && Math.abs(u) < 27 && d <= 18.2) {
+    if (floorY < base - 0.3) return false;
+    return interior.pass(u, d, floorY, r, camera);
+  }
+  if (area && (d > 0 || floorY > base + 0.1 || Math.abs(u) > 2.53))
+    return false;
+
+  return (
+    x > bounds.left + r &&
+    x < bounds.right - r &&
+    z < bounds.front - r &&
+    z > bounds.back + r &&
+    !walls.some(
+      ([a, b, c, d]) => x > a - r && x < c + r && z > b - r && z < d + r,
+    )
+  );
+}
+const down = (...codes) => +codes.some((c) => keys.has(c));
+let headPhase = 0,
+  bounce = 0,
+  tilt = 0;
+function terrain(x, z) {
+  if (inAdmin(x, z)) return adminHeight(x, z);
+
+  if (z <= -128 && z >= -146.2 && Math.abs(x + 7) < 23 && floorY >= base - 0.3)
+    return interior.elevation(x + 7, -z - 128, floorY);
+  if (Math.abs(x + 7) > 2.53 || z < -128 || z > -120.25)
+    return terraceHeight(x, z);
+  return clamp((-120.25 - z) * 0.612, 0, 2.5);
+}
+let inLift = false,
+  sprinting = false;
+function climbStairs(dt) {
+  const { x, d, r } = stairwell;
+  const { lerp, smootherstep } = T.MathUtils;
+  const c = climb;
+  c.time += dt;
+  const enter = smootherstep(c.time, 0, 0.86),
+    exit = smootherstep(c.time, 4.26, 5.2);
+  const phase = clamp((c.time - 0.86) / 3.4, 0, 1);
+  const u = c.up ? phase : 1 - phase;
+  const turn = u * 2 * pi;
+  floorY = base + (6 + u) * level;
+  const px = lerp(c.x, x - 7 + r * Math.cos(turn), enter);
+  const depth = lerp(
+    lerp(c.d, d + r * Math.sin(turn), enter),
+    c.up ? 14.3 : 9.19,
+    exit,
+  );
+  pos.set(px, floorY, -128 - depth);
+  const heading = c.up ? 0 : pi;
+  const diff = c.yaw - heading;
+  yaw =
+    heading + Math.atan2(Math.sin(diff), Math.cos(diff)) * (1 - enter) + turn;
+  pitch = c.up ? 0.07 : -0.34;
+  camera.position.copy(pos);
+  camera.position.y += 1.69;
+  camera.rotation.set(pitch, yaw, 0, "YXZ");
+  player.root.rotation.y = yaw;
+  player.root.visible = blob.visible = false;
+  inLift = sprinting = false;
+  vertical = speed = 0;
+  area = localRoom();
+  if (
+    Math.floor(phase * 24) >
+    Math.floor(clamp((c.time - dt - 0.86) / 3.4, 0, 1) * 24)
+  )
+    sound.step("stair", 2.2, false);
+  if (exit === 1) {
+    pitch = 0;
+    cameraLength = 0;
+    climb = null;
+    toast(c.up ? "Level 7 · Reading Room" : "Level 6 · Library");
+  }
+}
+function move(dt) {
+  if (climb) return climbStairs(dt);
+  inLift =
+    area &&
+    -pos.z - 128 > 9.54 &&
+    -pos.z - 128 < 12.23 &&
+    Math.abs(pos.x + 7) < 2.48;
+  const liftY = interior.tickLifts(dt, pos.x + 7, -pos.z - 128, floorY);
+  if (liftY !== null) {
+    floorY = liftY;
+    pos.y = liftY;
+    vertical = 0;
+    speed = 0;
+    player.root.visible = false;
+    player.root.rotation.y = yaw;
+    camera.rotation.set(pitch, yaw, 0, "YXZ");
+    camera.position.copy(pos);
+    camera.position.y += 1.71;
+    blob.visible = false;
+    inLift = true;
+    sprinting = false;
+    if (!interior.riding()) {
+      area = localRoom();
+      toast(area);
+    }
+    return;
+  }
+  blob.visible = true;
+  yaw += dt * 1.95 * (down("KeyJ") - down("KeyL"));
+
+  let x = down("KeyD", "ArrowRight") - down("KeyA", "ArrowLeft") + stickX,
+    z = down("KeyS", "ArrowDown") - down("KeyW", "ArrowUp") + stickZ;
+  const len = Math.hypot(x, z),
+    s = Math.sin(yaw),
+    c = Math.cos(yaw),
+    dx = (c * x + s * z) / Math.max(1, len),
+    dz = (c * z - s * x) / Math.max(1, len);
+  speed = T.MathUtils.damp(
+    speed,
+    len ? (run || down("ShiftLeft", "ShiftRight") ? 5.8 : 2.3) : 0,
+    12,
+    dt,
+  );
+  const beforeX = pos.x,
+    beforeZ = pos.z;
+  let nx = pos.x + dx * speed * dt,
+    nz = pos.z + dz * speed * dt;
+  const grounded = pos.y <= terrain(pos.x, pos.z) + 0.01 && vertical <= 0;
+  if (clear(nx, pos.z, 0.32)) pos.x = nx;
+  if (clear(pos.x, nz, 0.32)) pos.z = nz;
+  const previousFloor = floorY,
+    fall = vertical;
+  const floor = terrain(pos.x, pos.z);
+  floorY = floor;
+  const next = localRoom();
+  if (next !== area) {
+    if (next && area === null) pitch = 0;
+    area = next;
+  }
+  if (
+    next &&
+    floorY < base + level - 0.1 &&
+    !interior.stair(pos.x + 7, -pos.z - 128) &&
+    pos.y > floor + 1.26
+  )
+    vertical = Math.min(0, vertical);
+
+  vertical -= 16 * dt;
+  pos.y = grounded ? floor : Math.max(floor, pos.y + vertical * dt);
+  if (pos.y <= floor) vertical = 0;
+  const walking =
+    len > 0 && Math.abs(pos.x - beforeX) + Math.abs(pos.z - beforeZ) > 0.0001;
+  const travelled = Math.hypot(pos.x - beforeX, pos.z - beforeZ);
+  const actualSpeed = travelled / Math.max(dt, 0.001);
+  const grade = T.MathUtils.clamp(
+    (floor - previousFloor) / Math.max(0.02, travelled),
+    -0.62,
+    0.62,
+  );
+  let steering = 0;
+  if (punch.active) {
+    const gap = punch.yaw - player.root.rotation.y;
+    player.root.rotation.y +=
+      Math.atan2(Math.sin(gap), Math.cos(gap)) * (1 - Math.exp(-dt * 34));
+  } else if (walking) {
+    let a =
+      Math.atan2(beforeX - pos.x, beforeZ - pos.z) - player.root.rotation.y;
+    const turn = Math.atan2(Math.sin(a), Math.cos(a));
+    steering = turn * 2;
+    player.root.rotation.y += T.MathUtils.clamp(
+      turn * (1 - Math.exp(-dt * 15)),
+      -dt * 12,
+      dt * 12,
+    );
+  }
+  const contact = player.animate(
+    dt,
+    actualSpeed,
+    pos.y > floor,
+    vertical,
+    steering,
+    grade,
+  );
+  sprinting = walking && grounded && actualSpeed > 4;
+  if (fall < -2 && pos.y <= floor) {
+    bounce = 0.095;
+    sound.land(surface(), -fall);
+  } else if (contact)
+    sound.step(surface(), actualSpeed, Math.abs(steering) > 1.2);
+  bounce = T.MathUtils.damp(bounce, 0, 10, dt);
+  tilt = T.MathUtils.damp(
+    tilt,
+    walking && pos.y <= floor ? actualSpeed : 0,
+    10,
+    dt,
+  );
+  headPhase +=
+    (dt * tilt * 2 * Math.PI) /
+    (1.55 + 1.59 * T.MathUtils.smoothstep(tilt, 2.35, 4.9));
+  blob.position.set(pos.x, floor + 0.068, pos.z);
+  camera.rotation.set(pitch, yaw, 0, "YXZ");
+  camera.position.copy(pos);
+  camera.position.y +=
+    (first ? 1.71 : 1.64) -
+    bounce +
+    tilt * (first ? 0.006 : 0.0025) * Math.sin(headPhase * 2);
+  if (!first && !inLift) {
+    let dist = 0;
+    const max = area
+      ? 3.62
+      : Math.min(5.6, 4.98 + tilt * 0.105 + Math.max(0, 1.45 - camera.aspect));
+    for (let i = 0.16; i <= max; i += 0.16) {
+      if (!clear(pos.x + i * s, pos.z + i * c, 0.15, true)) break;
+      dist = i;
+    }
+    cameraLength = Math.min(dist, T.MathUtils.damp(cameraLength, dist, 8, dt));
+    dist = cameraLength;
+    const shoulder = area ? 0.24 : 0.57;
+    if (
+      clear(
+        pos.x + c * shoulder + s * dist,
+        pos.z - s * shoulder + c * dist,
+        0.2,
+        true,
+      )
+    ) {
+      camera.position.x += c * shoulder;
+      camera.position.z -= s * shoulder;
+    }
+    camera.position.x += s * dist;
+    camera.position.z += c * dist;
+    camera.position.y += dist * (0.145 - pitch * 0.94);
+    camera.position.y = Math.max(
+      terrain(camera.position.x, camera.position.z) + 0.3,
+      camera.position.y,
+    );
+    if (area) camera.position.y = Math.min(camera.position.y, floor + 3.4);
+    if (floor <= base && Math.abs(pos.x + 7) < 3 && Math.abs(pos.z + 128) < 4)
+      camera.position.y = Math.min(camera.position.y, base + 2.37);
+    player.root.visible = dist > 1.05;
+  }
+  if (inLift || first) player.root.visible = false;
+  const targetFov =
+    (area ? 74 : 70) + T.MathUtils.smoothstep(tilt, 2.5, 5.5) * 5;
+  if (Math.abs(targetFov - camera.fov) > 0.02) {
+    camera.fov = T.MathUtils.damp(camera.fov, targetFov, 6, dt);
+    camera.updateProjectionMatrix();
+  }
+  sky.position.copy(camera.position);
+  if (
+    !area &&
+    (sun.position.length() < 10 || sun.target.position.distanceTo(pos) > 14)
+  ) {
+    sun.shadow.needsUpdate = true;
+    sun.target.position.copy(pos);
+    sun.position.copy(pos).add(new T.Vector3(-53, 64, 47));
+  }
+}
+// Ground under a point, for footstep sounds.
+function surface(x = pos.x, y = pos.y, z = pos.z) {
+  if (inAdmin(x, z)) return x < 0.12 ? "carpet" : x < 6 ? "stone" : "tile";
+  const u = x + 7,
+    d = -z - 128;
+  if (y >= base - 0.3 && d >= 0 && Math.abs(u) < 23) {
+    if (d > 9.6 && d < 12.4 && Math.abs(u) < 2.5) return "metal";
+    if (floorAt(y) >= 6) return "carpet";
+    if (floorAt(y) < 4 && interior.stair(u, d)) return "stair";
+    return "tile";
+  }
+  if (Math.abs(u) < 2.53 && z <= -120.25 && z >= -128.5) return "stone";
+  if (terraceHeight(x, z) > groundHeight(x, z) + 0.04) return "stone";
+  return paved(x, z) ? (z < -94 ? "paving" : "stone") : "grass";
+}
+// Sound starts with the first click or key press unless the player muted it before.
+let soundChosen = false;
+const soundPreference = (() => {
+  try {
+    return localStorage.getItem("nutech-sound");
+  } catch {
+    return null;
+  }
+})();
+function showSound() {
+  $("sound").ariaLabel = sound.muted ? "Turn sound on" : "Mute sound";
+  $("waves").setAttribute(
+    "d",
+    sound.muted ? "m16 10 5 5m0-5-5 5" : "M16 9q3 3 0 6m3-9q6 6 0 12",
+  );
+}
+$("sound").onclick = () => {
+  soundChosen = true;
+  sound.setMuted(!sound.muted);
+  try {
+    localStorage.setItem("nutech-sound", sound.muted ? "off" : "on");
+  } catch {}
+  showSound();
+};
+function wake(e) {
+  if (soundChosen || e.target?.closest?.("#sound")) return;
+  soundChosen = true;
+  if (soundPreference !== "off") {
+    sound.setMuted(false);
+    showSound();
+  }
+}
+addEventListener("pointerdown", wake, true);
+addEventListener("keydown", wake, true);
+for (const type of ["pointerup", "touchend", "click"])
+  addEventListener(type, () => sound.resume(), true);
+function drawMap(big = false, highlight = -1) {
+  const office = inAdmin(pos.x, pos.z);
+  atlas.draw(
+    $(big ? "big" : "mini"),
+    big,
+    pos,
+    yaw,
+    area,
+    office ? admin.blocks : interior.blocks[floorAt(floorY)],
+    office,
+    floorAt(floorY),
+    highlight,
+  );
+  if (!big) {
+    if (!climb && !interior.riding()) travel.track(pos, area);
+    const stop = stops.find((s) => s.floor === floorAt(floorY));
+    $("floorLabel").textContent = office
+      ? "Admin Block"
+      : area
+        ? stop.label + (stop.floor === 7 ? " · Library" : "")
+        : "Campus";
+    document.querySelector("#location strong").textContent = interior.riding()
+      ? "Lift · " + (interior.destination() || "G")
+      : climb
+        ? "Spiral staircase"
+        : area || places[outdoorLocation(pos.x, pos.z)][0];
+  }
+}
+let last = 0,
+  update = -500,
+  elapsed = 0,
+  frames = 0,
+  total = 0;
+function tick(now) {
+  const dt = Math.min(0.052, (now - last) * 0.001);
+  last = now;
+  requestAnimationFrame(tick);
+  if (dialog.open || document.hidden) return;
+  lastFrame = true;
+  move(dt);
+  sound.update(dt, camera, {
+    pos,
+    area,
+    floor: floorY,
+    firstPerson: first,
+    inLift,
+    sprinting,
+    interior: interior.sound(),
+    people: walkers.people,
+    surfaceAt: surface,
+  });
+  elapsed += dt;
+  const office = inAdmin(pos.x, pos.z);
+  admin.update(dt, pos);
+  exterior.visible = office
+    ? pos.x < -18.5 || pos.x > 43.5
+    : !area ||
+      (floorY < base + level - 0.3 &&
+        (camera.position.z > -129 || Math.cos(yaw) < 0.82));
+  walkers(elapsed, dt, pos, office ? -1 : area ? floorAt(floorY) : null);
+  if (inLift && punch.active) punch.cancel();
+  punch.update(dt, first);
+  interior.update(dt, pos, quality, floorY);
+
+  if (now - update > 100) {
+    action = office
+      ? admin.interact(pos)
+      : area && !climb
+        ? interior.interact(pos.x + 7, -pos.z - 128, floorY)
+        : null;
+    $("interact").hidden = !action;
+    if (action) $("interact").textContent = "E · " + action.name;
+
+    drawMap();
+    update = now;
+    let minutes = 1040 + Math.floor(elapsed / 5);
+    document.querySelector("#clock b").textContent =
+      (Math.floor(minutes / 60) % 12 || 12) +
+      ":" +
+      String(minutes % 60).padStart(2, "0") +
+      (minutes % 1440 >= 720 ? " PM" : " AM");
+  }
+  if (
+    renderer.shadowMap.enabled &&
+    (sun.shadow.map === null || sun.shadow.needsUpdate)
+  ) {
+    renderer.shadowMap.needsUpdate = true;
+  }
+  drawScene(scene, quality === 2 || (quality === 0 && ratio > 0.77));
+  if (!quality && elapsed > 2 && ratio > 0.77) {
+    total += dt;
+    frames++;
+    if (frames >= 65) {
+      if (total > 1.83 && ratio > 0.77) {
+        ratio = Math.max(0.77, Math.min(devicePixelRatio, ratio) - 0.12);
+        resize();
+      }
+      frames = total = 0;
+    }
+  }
+}
+const manager = T.DefaultLoadingManager;
+manager.onProgress = (_, loaded, total) => {
+  document.querySelector("#loading progress").value = loaded / total;
+};
+manager.onLoad = async () => {
+  if (!(await assetsReady)) return;
+  manager.onLoad = manager.onProgress = undefined;
+  requestAnimationFrame((now) => {
+    tick(now);
+    requestAnimationFrame(() => $("loading").remove());
+  });
+};

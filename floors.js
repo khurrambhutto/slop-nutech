@@ -15,7 +15,7 @@ export const destinations = [
   ["Café", -10.85, 5.42, 0, 0.671],
   ["Upper Gallery", 0, 1.19, 1, 0],
   ["Classroom", 10.45, 5.66, 1, -Math.PI * 0.425],
-  ["Exam Lab 401", 9.46, 8.31, 4, -Math.PI * 0.479],
+  ["Exam Lab 401", 9.46, 9.76, 4, -Math.PI * 0.479],
   ["Library", -12.18, 4.34, 6, 0.652],
   ["Reading Room", -10.16, 4.73, 7, 0.987],
 ];

@@ -33,6 +33,7 @@ export function library({
   prop,
   zone,
   actions,
+  occupy,
   downlight,
 }) {
   const { x: sx, d: sd, near, far, west, east } = stairwell;
@@ -63,6 +64,9 @@ export function library({
         v = d - Math.cos(angle) * 1.035;
       prop("StudyChair", u, a, v, angle + pi);
       hit(u, v, 0.576, 0.58, i, 1);
+      // Place readers at the open book, and pairs at selected tables.
+      if (angle === 0 || (angle === pi && x < -15))
+        occupy(i, u, v, angle, "reading");
     }
   }
 
@@ -311,6 +315,7 @@ export function library({
   );
   for (let s of [-1, 1]) {
     prop("OliveSofa", -15.23, lower, 7.943 + 1.49 * s, s === 1 ? 0 : pi);
+    occupy(6, -15.23 + 0.576 * s, 7.943 + 1.41 * s, s === 1 ? pi : 0, "lounge");
     hit(-15.23, 7.943 + 1.49 * s, 2.16, 0.87, 6, 0.99);
   }
   prop("BookTable", -15.23, lower, 7.943);

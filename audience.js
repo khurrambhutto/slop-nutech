@@ -99,7 +99,7 @@ export function makeAudience(scene, model) {
   const ready = Promise.all(
     names.map(async (name, index) => {
       const actor = clone((await model(name)).scene);
-      poseRig(actor).seated(0, index, true);
+      poseRig(actor).seated(0, index, "lecture");
       actor.updateMatrixWorld(true);
       const parts = [];
       actor.traverse((mesh) => {

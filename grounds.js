@@ -52,11 +52,11 @@ export function makeGround(scene, load, receive) {
       }
       cell.index.push(start, start + 1, start + 2, start, start + 2, start + 3);
     }
-  const grass = load("leafy_grassDiffuse.jpg"),
-    asphalt = load("asphalt_04.jpg"),
-    paving = load("court.jpg");
-  const wear = load("asphalt_02Diffuse.jpg"),
-    normal = load("court-n.jpg", true);
+  const grass = load("leafy_grassDiffuse.webp"),
+    asphalt = load("asphalt_04.webp"),
+    paving = load("court.webp");
+  const wear = load("asphalt_02Diffuse.webp"),
+    normal = load("court-n.webp");
   for (const [type, cell] of buffers.entries()) {
     const geo = new T.BufferGeometry();
     geo.setAttribute("position", new T.Float32BufferAttribute(cell.pos, 3));
@@ -75,7 +75,7 @@ export function makeGround(scene, load, receive) {
         type === 2 ? 6.08 : 5.41,
       );
     } else if (type === 1) {
-      mat.normalMap = load("asphalt_04-n.jpg", true);
+      mat.normalMap = load("asphalt_04-n.webp");
       mat.normalScale.set(0.4, 0.4);
     } else mat.color.setRGB(0.68, 0.81, 0.48);
     mat.customProgramCacheKey = () => "surface" + type;

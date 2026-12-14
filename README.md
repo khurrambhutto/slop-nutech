@@ -34,7 +34,9 @@ The game starts in front of the Academic Block. Hold W to climb the steps and en
 | Academic | 7                 | Library reading room, quiet study tables and upper gallery                             |
 | Admin    | Terrace and lobby | Auditorium, stage, gallery and lobby                                                   |
 
-The lower library and the upper reading room share a spiral staircase. Walk to its landing and use the interaction prompt. The large auditorium has two side stairways to the stage. Its side exits lead to the Admin Block lobby. Use E inside the hall to cycle through orientation, convocation and the engineering showcase. Each event has its own projection and audience.
+At the café, press E near the counter to order chai. Pick up the cup at the right end of the counter with E. On levels 6 and 7, walk up to a landing of the spiral staircase to move between the library and reading room.
+
+The large auditorium has two side stairways to the stage. Its side exits lead to the Admin Block lobby. Use E inside the hall to cycle through orientation, convocation and the engineering showcase. Each event has its own projection and audience.
 
 ![Auditorium in the Admin Block](docs/auditorium.jpg)
 
@@ -62,6 +64,7 @@ The game includes the generated `public/art/campus/models.glb`. The editable sho
 2. [build.py](assets/source/build.py) brings the geometry into Blender, builds the furniture, clothing and exterior props, bakes vertex colours and saves the editable scene.
 3. [pack.mjs](assets/source/pack.mjs) validates, quantizes and compresses the GLB using Meshopt. Repeated objects share geometry at runtime.
 4. [audience.mjs](assets/source/audience.mjs) creates smaller index buffers for distant audience members. They share the original character textures and vertex data.
+5. [materials.mjs](assets/source/materials.mjs) converts the [source textures](assets/materials) to WebP at their original dimensions. The brick normal map stays in JPEG format to preserve fine surface detail.
 
 ## Verification
 

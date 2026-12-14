@@ -31,8 +31,8 @@ def clothing():
     skirt=[(.202,.277,.236,-.029),(.209,.276,.235,-.029),(.222,.275,.234,-.028),
            (.226,.275,.233,-.028),(.36,.259,.207,-.027),(.52,.238,.182,-.023),
            (.72,.219,.159,-.019),(.89,.202,.158,-.014),(.975,.191,.146,-.016),
-           (1.074,.171,.137,-.013),(1.187,.168,.154,-.02),(1.284,.184,.154,-.018),
-           (1.36,.212,.143,-.04),(1.416,.19,.113,-.046),(1.47,.085,.088,-.059)]
+           (1.074,.171,.137,-.013),(1.187,.168,.154,-.02),(1.284,.184,.135,-.026),
+           (1.36,.212,.126,-.048),(1.416,.19,.107,-.052),(1.47,.085,.088,-.059)]
     surface(skirt,gown,[piping,deep,piping]+[indigo]*(len(skirt)-4),64)
     # Offset panel seam curves down the front.
     for i in range(len(skirt)-1):
@@ -69,12 +69,14 @@ def clothing():
             rise=.03*arch+.025*max(0,cos(a))*(sin(a)**2)
         if w==.067:
             rise=.045*arch
-        return (w+fold)*sin(a)*(1+.11*arch),y+(r+fold)*cos(a)+rise,z-b*sin(a)**2
+        # Keep the undercap behind the scarf as the head tilts down.
+        tuck=.023*max(0.,-cos(a))**5
+        return (w+fold)*sin(a)*(1+.11*arch),y+(r+fold)*cos(a)+rise,z-b*sin(a)**2-tuck
     surface(hood,hood_ring,["111723","121826","0e1420",shade,"2d5177",teal,teal,teal,teal,teal,teal],56)
     # Asymmetric scarf folds. A lower edge falls past the lapel on one side.
     wrap=[(1.526,.111,.119,-.059),(1.494,.124,.132,-.059),
-          (1.462,.146,.149,-.059),(1.43,.181,.17,-.055),
-          (1.418,.207,.178,-.053),(1.41,.222,.207,-.044),
+          (1.462,.146,.157,-.059),(1.43,.181,.181,-.055),
+          (1.418,.207,.188,-.053),(1.41,.222,.211,-.044),
           (1.405,.225,.219,-.038),(1.4,.232,.221,-.039),
           (1.397,.232,.221,-.04),(1.395,.231,.213,-.041)]
     def drape(row,a):
@@ -85,7 +87,7 @@ def clothing():
         return (w+offset)*sin(a),y-drop*t-.009*sin(4*a+7*t),z+(r+offset)*cos(a)
     surface(wrap,drape,[shade,teal,teal,shade,teal,teal,teal,"456384",teal],64,True)
     # Scarf pin, university card and clip.
-    p.ball(.115,1.356,.113,.037,.037,.015,piping,n=10)
+    p.ball(.115,1.356,.121,.037,.037,.015,piping,n=16)
     p.box(-.088,1.195,.151,.064,.093,.006,"e7dfce",.004,ry=-.19)
     p.box(-.089,1.225,.155,.064,.023,.003,"275767",ry=-.19)
     p.box(-.091,1.198,.156,.026,.024,.003,teal,ry=-.19)

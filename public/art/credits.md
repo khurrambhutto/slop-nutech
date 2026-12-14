@@ -2,7 +2,7 @@
 
 ## Microsoft Rocketbox Avatar Library
 
-The characters in `models/` and their animations are derived from the Microsoft Rocketbox Avatar Library (https://github.com/microsoft/Microsoft-Rocketbox), used under the MIT licence:
+The characters in `public/art/` and their animations are derived from the Microsoft Rocketbox Avatar Library (https://github.com/microsoft/Microsoft-Rocketbox), used under the MIT licence.
 
 ```
 MIT License

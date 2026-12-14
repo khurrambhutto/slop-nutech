@@ -115,8 +115,8 @@ export function createStudent(
     speak(time) {
       rig?.speak(time);
     },
-    study(time, index) {
-      rig?.seated(time, index);
+    study(time, index, pose) {
+      rig?.seated(time, index, pose);
       rig?.savePose();
     },
     inspect(dt, looking, time) {
@@ -144,7 +144,7 @@ export function createStudent(
     },
   };
 }
-export function pedestrians(scene, shadowTexture) {
+export function pedestrians(scene, shadowTexture, seats) {
   const paths = [
     [-90, -40, 60, -40, 1.28],
     [-84, -39, 68, -39, 1.28],
@@ -172,8 +172,10 @@ export function pedestrians(scene, shadowTexture) {
   );
   // Quiet routes keep the centre of the foyer and both landings unobstructed.
   const locals = [
-    [-4.85, 6.73, -4.85, 6.73, 0, "arjun", 0x84a4ab],
+    [-4.43, 6.64, -4.43, 6.64, 0, "arjun", 0x84a4ab],
     [-20.74, 10.68, -12.04, 10.68, 0, "priya", 0xffdf92],
+    [-19.76, 15.47, -11.31, 15.47, 0, "ethan", 0x8ec9c1],
+    [-10.29, 14.69, -10.29, 14.69, 0, "arjun", 0xdaedd4],
     [-20.8, 15.62, -12.8, 15.62, 6, "ethan", 0xcceee3],
     [-15.3, 14.78, -9.02, 14.78, 7, "priya", 0xddf6fe],
     [-20.7, 14.91, -10.04, 14.91, 1, "ethan", 0xfffaff],
@@ -214,18 +216,64 @@ export function pedestrians(scene, shadowTexture) {
   });
 
   const invigilator = createStudent(scene, "priya", 0x396792, false, "teacher");
-  const sitting = stations.map(({ x, d }, k) => {
-    const pupil = createStudent(
+  // Only one floor needs active seating at a time. Reuse the lab's rigs for
+  // the other rooms, including their existing animation and contact state.
+  const layouts = {
+    ...seats,
+    4: stations.map(({ x, d }) => ({
+      x: x - 0.741,
+      d,
+      yaw: -Math.PI / 2,
+      pose: "exam",
+    })),
+  };
+  const capacity = Math.max(...Object.values(layouts).map((row) => row.length));
+  const sitting = Array.from({ length: capacity }, (_, k) =>
+    createStudent(
       scene,
       ["carlos", "priya", "ethan", "arjun", "ethan", "priya", "arjun"][k % 7],
       [0xd2f2ff, 0xfac8bd, 0x8eabab, 0xf3efeb, 0xbaccec][k % 5],
       false,
       "seated",
-    );
-    pupil.root.position.set(x - 0.741 - 7, base + level * 4 + 0.009, -128 - d);
-    pupil.root.rotation.y = -Math.PI / 2;
-    return pupil;
-  });
+    ),
+  );
+  const seatBounds = new T.Sphere(new T.Vector3(), 1.07);
+  let occupied,
+    lastPose = -1;
+  function seatStudents(time, floor, frustum) {
+    const layout = layouts[floor];
+    const changed = layout !== occupied;
+    if (changed) {
+      occupied = layout;
+      sitting.forEach((student, j) => {
+        student.root.visible = false;
+        if (student.reacting) student.response(1);
+        const seat = layout?.[j];
+        if (!seat) return;
+        student.root.position.set(
+          seat.x - 7,
+          base + level * floor + 0.009,
+          -128 - seat.d,
+        );
+        student.root.rotation.y = seat.yaw;
+      });
+    }
+    if (!layout) return;
+    const animate = changed || time - lastPose > (floor === 4 ? 0.061 : 0.11);
+    for (let i = 0; i < layout.length; i++) {
+      const student = sitting[i],
+        root = student.root;
+      const { room, pose } = layout[i];
+      seatBounds.center.copy(root.position);
+      seatBounds.center.y += 0.73;
+      const visible =
+        !room ||
+        (room.visible && (!frustum || frustum.intersectsSphere(seatBounds)));
+      if (visible && (animate || !root.visible)) student.study(time, i, pose);
+      root.visible = visible;
+    }
+    if (animate) lastPose = time;
+  }
   const floor4 = base + level * 4;
   const shadow = new T.Mesh(
     new T.PlaneGeometry(1.23, 0.94),
@@ -238,7 +286,6 @@ export function pedestrians(scene, shadowTexture) {
   scene.add(shadow);
   shadow.rotation.x = -Math.PI / 2;
   let examTime = 0,
-    lastPose = -1,
     active = false;
   function examine(dt, onFloor) {
     if (!onFloor && active === false) return;
@@ -246,10 +293,7 @@ export function pedestrians(scene, shadowTexture) {
     active = onFloor;
     const teacher = invigilator.root;
     teacher.visible = shadow.visible = onFloor;
-    if (!onFloor) {
-      for (const student of sitting) student.root.visible = false;
-      return;
-    }
+    if (!onFloor) return;
     examTime += dt;
     const { x, d, heading, speed } = patrol(examTime);
     teacher.position.set(x - 7, floor4 + 0.012, -128 - d);
@@ -260,13 +304,6 @@ export function pedestrians(scene, shadowTexture) {
       (entering ? 1 : Math.min(1, dt * 7.4));
     invigilator.animate(dt, speed, false);
     invigilator.inspect(dt, speed === 0 ? 1 : 0, examTime);
-    if (entering || examTime - lastPose > 0.061) {
-      for (let i = 0; i < sitting.length; i++) {
-        sitting[i].root.visible = true;
-        sitting[i].study(examTime, i);
-      }
-      lastPose = examTime;
-    }
   }
   let initialized = false;
   people.push(...students, invigilator, ...sitting);
@@ -297,6 +334,7 @@ export function pedestrians(scene, shadowTexture) {
       speaker.speak(time);
     }
     examine(dt, floor === 4);
+    seatStudents(time, floor, frustum);
     for (const update of locals) update(time, dt, pos);
     paths.forEach(([x, z, u, v, speed], i) => {
       const length = Math.hypot(x - u, z - v),

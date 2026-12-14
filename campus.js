@@ -1,3 +1,4 @@
+import { texture as load } from "./resources";
 import { landscape } from "./landscape";
 import { courtyard } from "./courtyard";
 import { academic } from "./academic";
@@ -90,20 +91,8 @@ export function createCampus(scene, receive) {
     walls.push(r);
     if (building) buildings.push(r);
   }
-  const loader = new T.TextureLoader();
-  const textures = new Map();
-  function load(file, data = false) {
-    if (textures.has(file)) return textures.get(file);
-    const t = loader.load("/art/" + file);
-    t.wrapS = t.wrapT = T.RepeatWrapping;
-    t.anisotropy = 8;
-    if (!data) t.colorSpace = T.SRGBColorSpace;
-    textures.set(file, t);
-    return t;
-  }
-  const weather = load("asphalt_04.jpg");
+  const weather = load("asphalt_04.webp");
   const environment = load("reflection.jpg");
-  environment.mapping = T.EquirectangularReflectionMapping;
   const windowMat = new T.MeshLambertMaterial({
     envMap: environment,
     reflectivity: 0.18,
@@ -220,8 +209,8 @@ export function createCampus(scene, receive) {
     m.rotation.y = rot;
     attach(m);
   }
-  const brick = load("brick_wall_003.jpg"),
-    brickN = load("brick_wall_003-n.jpg", true);
+  const brick = load("brick_wall_003.webp"),
+    brickN = load("brick_wall_003-n.jpg");
   function masonry(x, y, z, w, h, d, col, scale = 3.5) {
     const geo = box.clone(),
       uv = geo.attributes.uv;
@@ -387,7 +376,7 @@ export function createCampus(scene, receive) {
     alphaTest: 0.42,
     side: T.DoubleSide,
   });
-  const bark = new T.MeshLambertMaterial({ map: load("bark.jpg") });
+  const bark = new T.MeshLambertMaterial({ map: load("bark.webp") });
   const frond = paint(512, 1024, (c) => {
     c.translate(256, 0);
     for (let i = 0; i < 106; i++) {
@@ -555,8 +544,7 @@ export function createCampus(scene, receive) {
       B(x + s * 1.51, y0 + 6.92, z, 0.86, 0.05, 0.3, white);
     }
   }
-  const seal = loader.load("/seal.png");
-  seal.colorSpace = T.SRGBColorSpace;
+  const seal = load("seal.png");
   const light = new T.MeshBasicMaterial({ color: 0xffefd4 });
   const kit = {
     B,

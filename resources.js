@@ -1,4 +1,27 @@
-import { DefaultLoadingManager } from "three";
+import {
+  DefaultLoadingManager,
+  TextureLoader,
+  RepeatWrapping,
+  SRGBColorSpace,
+  EquirectangularReflectionMapping,
+} from "three";
+
+// The same timber, university badge and environment are used in multiple
+// buildings. Share the GPU textures, including the derived reflection cube.
+const maps = new Map(),
+  loader = new TextureLoader();
+export function texture(file) {
+  if (maps.has(file)) return maps.get(file);
+  const map = loader.load(file === "seal.png" ? "/seal.png" : "/art/" + file);
+  if (!file.includes("-n.")) map.colorSpace = SRGBColorSpace;
+  if (file === "reflection.jpg") map.mapping = EquirectangularReflectionMapping;
+  else if (file !== "dusk.jpg" && file !== "seal.png") {
+    map.wrapS = map.wrapT = RepeatWrapping;
+    map.anisotropy = /wood|marble|terrazzo/.test(file) ? 4 : 8;
+  }
+  maps.set(file, map);
+  return map;
+}
 
 // Static builds can be hosted at any subpath. The optional portable build
 // stores exactly the same files in the document, keyed by their public path.

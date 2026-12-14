@@ -78,7 +78,10 @@ export function poseRig(actor) {
   function restorePose() {
     for (const [j, q] of applied) j.quaternion.copy(q);
   }
-  function seated(time, variant, lecture = false) {
+  function seated(time, variant, pose = "exam") {
+    const relaxed = pose === "lecture" || pose === "lounge";
+    const reading = pose === "reading";
+    const dining = pose === "dining";
     start();
     for (const j of sitting) j.quaternion.copy(rest.get(j));
     const t = time + variant * 4.152;
@@ -86,13 +89,26 @@ export function poseRig(actor) {
     const thinking = clamp(Math.sin(0.55 * t) * 2 - 0.82, 0, 1);
     joints.Hips.position.set(
       0,
-      lecture ? 0.568 : 0.587,
-      lecture ? 0.046 : -0.053,
+      relaxed ? 0.568 : dining ? 0.57 : 0.587,
+      relaxed ? 0.046 : -0.053,
     );
-    rotate(joints.Spine, lecture ? 0.025 * shift - 0.05 : 0.07 + 0.105 * shift);
+    rotate(joints.Spine, relaxed ? 0.025 * shift - 0.05 : 0.07 + 0.105 * shift);
     rotate(joints.Spine1, 0.038 * thinking, 0, 0, 1);
-    rotate(joints.Neck, lecture ? -0.081 : 0.057 + 0.11 * thinking);
-    rotate(joints.Head, 0.052 * shift + 0.12 * thinking, 0, 1, 0);
+    rotate(
+      joints.Neck,
+      relaxed
+        ? -0.081
+        : reading
+          ? 0.32 + 0.08 * shift
+          : 0.057 + 0.11 * thinking,
+    );
+    rotate(
+      joints.Head,
+      dining ? 0.19 * Math.sin(t * 0.73) : 0.052 * shift + 0.12 * thinking,
+      0,
+      1,
+      0,
+    );
     for (const {
       sign,
       thigh,
@@ -113,13 +129,14 @@ export function poseRig(actor) {
         0.044 + 0.072 * Math.sin(sign + variant * 3),
       );
       aim(ankle, toe, 0.023 * sign, -0.098, 0.167);
-      if (lecture) {
+      if (relaxed) {
         aim(arm, elbow, 0.031 * sign, -0.29, 0.076 + 0.023 * shift);
         aim(elbow, hand, -0.119 * sign, -0.126, 0.239);
         if (fingers) aim(hand, fingers, -0.036 * sign, -0.041, 0.084);
         continue;
       }
-      const key = Math.sin(t * 14 + sign * 3.9) * (1 - thinking);
+      const key =
+        pose === "exam" ? Math.sin(t * 14 + sign * 3.9) * (1 - thinking) : 0;
       aim(arm, elbow, sign * 0.048, -0.277, 0.128 - 0.031 * shift);
       aim(
         elbow,

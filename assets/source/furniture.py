@@ -245,6 +245,10 @@ def build_furniture():
     for cafe in (False,True):
         low_table(cafe)
     serving_island()
+    cup=Part("Chai")
+    chai(cup,0,0,0,"17524c")
+    cup.lathe(0,0,0,[(.053,.093),(.054,.097)],"e6b052",24)
+    cup.finish("Café")
     coffee()
     study_table()
     chair()

@@ -21,6 +21,7 @@ export function cafe({
   prop,
   zone,
   actions,
+  occupy,
 }) {
   zone("cafe");
   B(-22.855, 2.172, 8.631, 0.122, 1.992, 3.422, coal);
@@ -117,6 +118,8 @@ export function cafe({
   for (let x of [-20.61, -17.44, -14.27]) {
     prop("DiningSet", x, 0, 8.48);
     hit(x, 8.48, 1.56, 1.85, 0, 0.964);
+    occupy(0, x - 0.386, 8.48 + 0.657, pi, "dining");
+    if (x !== -17.44) occupy(0, x + 0.386, 8.48 - 0.657, 0, "dining");
   }
   for (const [x, d] of [
     [-17.078, 3.65],
@@ -153,21 +156,28 @@ export function cafe({
         B(x, 3.906, d - 0.4 + i * 0.088, 0.877, 0.035, 0.041, cream);
     }
   }
-  // Service action moves the prepared cup from the pass to the collection point.
-
-  const card = label(-9.48, 1.47, 13.16, 0.89, 0.41, "Pick up", sage, cream);
+  // The pass extends past the glass so the cup can be reached from the aisle.
+  B(-9.74, 0.523, 13.1, 1.18, 1.046, 1.14, sage);
+  B(-9.74, 1.031, 13.06, 1.23, 0.083, 1.29, oak, wood);
+  B(-9.74, 0.916, 12.518, 1.18, 0.039, 0.026, "#e7ad54", metal);
+  hit(-9.74, 13.06, 1.23, 1.29, 0, 1.08);
+  B(-9.507, 1.344, 13.15, 0.69, 0.544, 0.073, sage);
+  const card = label(-9.507, 1.396, 13.105, 0.68, 0.32, "Pick up", sage, cream);
+  zone("pickup");
+  prop("Chai", -9.643, 1.073, 12.744, 0.24, 1.33);
   let ready = false;
+  const order = { x: -15.1, d: 12.21, r: 5.96, name: "Order chai" };
+  const collect = { x: -9.643, d: 12.744, r: 2.35, name: "Collect chai" };
   actions.push({
-    x: -14.66,
-    d: 12,
+    ...order,
     i: 0,
-    r: 6.1,
-    name: "Order chai",
     run() {
       ready = !ready;
-      card.material.color.set(ready ? "#ffdf83" : "#ffffff");
-      this.name = ready ? "Collect chai" : "Order chai";
-      return ready ? "Chai is ready at the counter" : "Enjoy your chai";
+      card.material.color.set(ready ? "#ffcf53" : "#ffffff");
+      Object.assign(this, ready ? collect : order);
+      return ready
+        ? "Chai is ready at the right end of the counter"
+        : "Enjoy your chai";
     },
   });
 
@@ -182,8 +192,10 @@ export function cafe({
       prop("PlumSofa", x, a, d + 1.15);
       prop("TeaTable", x, a, d);
       hit(x, d, 2.17, 3.27, 1, 1);
+      occupy(1, x + 0.576, d + 1.07, pi, "lounge");
       prop("Areca", x - 1.78, a, d, 0, 1.16);
       hit(x - 1.78, d, 0.63, 0.63, 1, 1.26);
     }
   }
+  return () => ready;
 }

@@ -1,4 +1,4 @@
-import { loadResources } from "./resources";
+import { loadResources, texture } from "./resources";
 import { characterShadows } from "./shadows";
 import { graphics } from "./graphics";
 import { directory } from "./navigation";
@@ -56,8 +56,7 @@ Object.assign(sun.shadow.camera, {
 sun.shadow.normalBias = 0.036;
 sun.shadow.bias = -0.00024;
 scene.add(sun, sun.target, new T.HemisphereLight(0xcde1ff, 0xf2decb, 1.63));
-const skyMap = new T.TextureLoader().load("/art/dusk.jpg");
-skyMap.colorSpace = T.SRGBColorSpace;
+const skyMap = texture("dusk.jpg");
 const sky = new T.Mesh(
   new T.SphereGeometry(300, 64, 32),
   new T.MeshBasicMaterial({ map: skyMap, side: T.BackSide, fog: false }),
@@ -81,7 +80,7 @@ const shadowTexture = paint(64, 64, (c) => {
   c.fillStyle = g;
   c.fillRect(0, 0, 64, 64);
 });
-const walkers = pedestrians(scene, shadowTexture);
+const walkers = pedestrians(scene, shadowTexture, interior.seats);
 const assetsReady = Promise.all([
   outsideReady,
   interior.ready,

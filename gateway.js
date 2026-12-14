@@ -1,3 +1,4 @@
+import { texture } from "./resources";
 import * as T from "three";
 import { FontLoader } from "three/addons/loaders/FontLoader.js";
 import fontData from "./gentilis.json";
@@ -39,8 +40,7 @@ export function gateway({
     B(s * 14.35, 3.05, 3.04, 0.14, 6.1, 0.2, trim);
     B(s * 10, 3.45, 3.06, 0.16, 6.9, 0.22, trim);
     B(s * 11.9, 7.98, 3.14, 1.95, 1.95, 0.18, trim);
-    const seal = new T.TextureLoader().load("/seal.png");
-    seal.colorSpace = T.SRGBColorSpace;
+    const seal = texture("seal.png");
     const badge =
       s < 0
         ? seal

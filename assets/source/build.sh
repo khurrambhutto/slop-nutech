@@ -11,3 +11,4 @@ else
 fi
 node assets/source/pack.mjs
 node assets/source/audience.mjs
+node assets/source/materials.mjs

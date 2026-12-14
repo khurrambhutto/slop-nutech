@@ -1,3 +1,4 @@
+import { texture } from "./resources";
 import * as T from "three";
 import { modelBatch } from "./models";
 import { paint } from "./campus";
@@ -47,13 +48,8 @@ export function makeAdmin(scene) {
     wing = new T.Group(),
     entry = new T.Group();
   group.add(hall, wing, entry);
-  const loader = new T.TextureLoader();
-  const timber = loader.load("/art/fine_grained_wood.jpg");
-  timber.colorSpace = T.SRGBColorSpace;
-  timber.wrapS = timber.wrapT = T.RepeatWrapping;
-  timber.anisotropy = 4;
-  const badge = loader.load("/seal.png");
-  badge.colorSpace = T.SRGBColorSpace;
+  const timber = texture("fine_grained_wood.webp");
+  const badge = texture("seal.png");
   const carpet = paint(1024, 1024, (c, w, h) => {
     let seed = 151;
     const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;

@@ -1,3 +1,4 @@
+import { texture } from "./resources";
 import * as T from "three";
 import { Reflector } from "three/addons/objects/Reflector.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
@@ -27,8 +28,7 @@ export function makeInterior(scene) {
     rounded = new RoundedBoxGeometry(1, 1, 1, 2, 0.13),
     cyl = new T.CylinderGeometry(0.5, 0.5, 1, 16),
     ball = new T.SphereGeometry(0.5, 8, 6);
-  const t = new T.Object3D(),
-    loader = new T.TextureLoader();
+  const t = new T.Object3D();
   const byFloor = () =>
     Object.fromEntries(stops.map(({ floor }) => [floor, []]));
   const blocks = byFloor(),
@@ -36,16 +36,9 @@ export function makeInterior(scene) {
     actions = [];
   let seed = 479;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const texture = (name) => {
-    const map = loader.load("/art/" + name + ".jpg");
-    map.wrapS = map.wrapT = T.RepeatWrapping;
-    map.colorSpace = T.SRGBColorSpace;
-    map.anisotropy = 4;
-    return map;
-  };
-  const woodMap = texture("fine_grained_wood"),
-    tileMap = texture("marble_01"),
-    speckle = texture("terrazzo_tiles");
+  const woodMap = texture("fine_grained_wood.webp"),
+    tileMap = texture("marble_01.webp"),
+    speckle = texture("terrazzo_tiles.webp");
   // Light falloff, cove lighting and contact darkening in local building coordinates.
   function finish(kind) {
     const mat = new T.MeshBasicMaterial();
@@ -180,8 +173,7 @@ export function makeInterior(scene) {
     );
     return panel(x, y, d, w, h, map, rot);
   };
-  const badge = loader.load("/seal.png");
-  badge.colorSpace = T.SRGBColorSpace;
+  const badge = texture("seal.png");
   function pot(x, d, i = 0, s = 1) {
     const a = level * i;
     hit(x, d, 0.55 * s, 0.55 * s, i, 1.3);
@@ -655,8 +647,7 @@ export function makeInterior(scene) {
   const entry = new T.Group();
   entry.position.copy(building.position);
   scene.add(entry);
-  const reflectedSky = texture("reflection");
-  reflectedSky.mapping = T.EquirectangularReflectionMapping;
+  const reflectedSky = texture("reflection.jpg");
   const backing = new T.Mesh(
     new T.PlaneGeometry(7.64, 2.93),
     new T.MeshBasicMaterial({
@@ -729,11 +720,11 @@ export function makeInterior(scene) {
   label(-5.14, 2.05, 6.89, 2.39, 0.61, "NUtech", null, teal);
   label(-5.14, 1.67, 6.89, 2.51, 0.19, "University for Industry", null, ink);
   hit(-5.14, 7.27, 3.96, 0.37);
-  B(-4.63, 0.48, 6.22, 3.65, 0.96, 0.79, "#d39961", wood);
+  B(-4.63, 0.48, 6.06, 3.65, 0.96, 0.47, "#d39961", wood);
   B(-4.63, 0.62, 5.8, 3.61, 0.57, 0.1, red);
-  B(-4.63, 0.99, 6.21, 3.78, 0.089, 0.96, coal);
+  B(-4.63, 0.99, 6.05, 3.78, 0.089, 0.64, coal);
   B(-4.63, 0.14, 5.81, 3.69, 0.05, 0.04, gold, light);
-  hit(-4.63, 6.22, 3.78, 0.96, 0, 1.2);
+  hit(-4.63, 6.05, 3.78, 0.64, 0, 1.2);
   panel(-5.84, 0.61, 5.73, 0.42, 0.42, badge);
   label(-4.21, 0.61, 5.73, 2.45, 0.22, "STUDENT FACILITATION", null, ivory);
   B(-5.57, 1.28, 6.12, 0.082, 0.51, 0.07, coal);
@@ -958,6 +949,7 @@ export function makeInterior(scene) {
       return activeScreens ? "Lab screens on" : "Lab screens off";
     },
   });
+  const seats = byFloor();
   const kit = {
     section,
     B,
@@ -973,11 +965,14 @@ export function makeInterior(scene) {
     wood,
     prop,
     actions,
+    occupy(floor, x, d, yaw, pose) {
+      seats[floor].push({ x, d, yaw, pose, room: section() });
+    },
     zone: (name) => {
       zone = name;
     },
   };
-  cafe(kit);
+  const chaiReady = cafe(kit);
   exam(kit);
   library(kit);
   const ready = Promise.all([...extras.values()].map((batch) => batch.build()));
@@ -1426,6 +1421,7 @@ export function makeInterior(scene) {
       lift7: floor === 7,
     };
     const closed = ride && ride.open < 0.003;
+    visible.pickup = visible.cafe && chaiReady();
     for (const [key, section] of zones)
       section.visible = !!visible[key] && !closed;
     for (const m of monitors) m.visible = activeScreens;
@@ -1460,6 +1456,7 @@ export function makeInterior(scene) {
   }
   return {
     ready,
+    seats,
     update,
     elevation,
     pass,

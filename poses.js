@@ -78,16 +78,20 @@ export function poseRig(actor) {
   function restorePose() {
     for (const [j, q] of applied) j.quaternion.copy(q);
   }
-  function seated(time, variant) {
+  function seated(time, variant, lecture = false) {
     start();
     for (const j of sitting) j.quaternion.copy(rest.get(j));
     const t = time + variant * 4.152;
     const shift = 0.5 + 0.5 * Math.sin(t * 0.78);
     const thinking = clamp(Math.sin(0.55 * t) * 2 - 0.82, 0, 1);
-    joints.Hips.position.set(0, 0.587, -0.053);
-    rotate(joints.Spine, 0.07 + 0.105 * shift);
+    joints.Hips.position.set(
+      0,
+      lecture ? 0.568 : 0.587,
+      lecture ? 0.046 : -0.053,
+    );
+    rotate(joints.Spine, lecture ? 0.025 * shift - 0.05 : 0.07 + 0.105 * shift);
     rotate(joints.Spine1, 0.038 * thinking, 0, 0, 1);
-    rotate(joints.Neck, 0.057 + 0.11 * thinking);
+    rotate(joints.Neck, lecture ? -0.081 : 0.057 + 0.11 * thinking);
     rotate(joints.Head, 0.052 * shift + 0.12 * thinking, 0, 1, 0);
     for (const {
       sign,
@@ -109,6 +113,12 @@ export function poseRig(actor) {
         0.044 + 0.072 * Math.sin(sign + variant * 3),
       );
       aim(ankle, toe, 0.023 * sign, -0.098, 0.167);
+      if (lecture) {
+        aim(arm, elbow, 0.031 * sign, -0.29, 0.076 + 0.023 * shift);
+        aim(elbow, hand, -0.119 * sign, -0.126, 0.239);
+        if (fingers) aim(hand, fingers, -0.036 * sign, -0.041, 0.084);
+        continue;
+      }
       const key = Math.sin(t * 14 + sign * 3.9) * (1 - thinking);
       aim(arm, elbow, sign * 0.048, -0.277, 0.128 - 0.031 * shift);
       aim(
@@ -120,6 +130,26 @@ export function poseRig(actor) {
       );
       if (fingers)
         aim(hand, fingers, -sign * 0.024, -0.029 + 0.019 * key, 0.091);
+    }
+  }
+  function speak(time) {
+    start();
+    rotate(joints.Head, 0.29 * Math.sin(0.63 * time), 0, 1, 0);
+    rotate(joints.Neck, 0.12 * Math.sin(0.81 * time) + 0.042);
+    rotate(joints.Spine, 0.045);
+    const emphasis = Math.max(0, Math.sin(time * 1.43)) ** 2;
+    for (const { sign, arm, elbow, hand, fingers } of sides) {
+      const gesture = sign < 0 ? emphasis : 0;
+      aim(arm, elbow, 0.054 * sign, -0.184, 0.25);
+      aim(
+        elbow,
+        hand,
+        -0.059 * sign,
+        0.123 + gesture * 0.227,
+        0.239 - 0.138 * gesture,
+      );
+      if (fingers)
+        aim(hand, fingers, -0.026 * sign, -0.009 + 0.052 * gesture, 0.089);
     }
   }
   let look = 0;
@@ -227,6 +257,7 @@ export function poseRig(actor) {
   }
   return {
     seated,
+    speak,
     inspect,
     savePose,
     restorePose,

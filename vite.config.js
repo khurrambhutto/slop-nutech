@@ -1,5 +1,6 @@
 // The gate signs only need eight glyphs. Preserve the typeface metadata and license.
 export default {
+  base: "./",
   plugins: [
     {
       name: "gate-letters",

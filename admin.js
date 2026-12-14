@@ -347,6 +347,7 @@ export function makeAdmin(scene) {
       for (const { leaf, s } of door.leaves)
         leaf.position.x = s * door.span * (0.25 + 0.495 * door.open);
     }
+    return hall.visible ? program.page : -1;
   }
   function pass(x, z, r, camera) {
     const d = x - west,
@@ -376,7 +377,7 @@ export function makeAdmin(scene) {
     const d = pos.x - west,
       u = pos.z - axis;
     if (Math.abs(u) < 11.36 && d >= 3 && d < 27.5) {
-      return { name: "Change projection", run: program };
+      return { name: "Change projection", run: program.next };
     }
     return null;
   }

@@ -3,10 +3,10 @@ import { createServer } from "vite";
 import assert from "node:assert/strict";
 
 // The tests can target a running URL or start Vite for a single run.
-export async function browserTest(run) {
+export async function browserTest(run, url = process.env.BASE_URL) {
   let server, browser;
   try {
-    if (!process.env.BASE_URL) {
+    if (!url) {
       server = await createServer({
         server: { host: "127.0.0.1", port: 0, hmr: false },
       });
@@ -16,8 +16,7 @@ export async function browserTest(run) {
       channel: process.env.CHROME_CHANNEL || "chrome",
       args: ["--enable-gpu"],
     });
-    const url = process.env.BASE_URL || server.resolvedUrls.local[0];
-    await run(browser, url);
+    await run(browser, url || server.resolvedUrls.local[0]);
   } finally {
     await browser?.close();
     await server?.close();
@@ -42,6 +41,13 @@ export async function gamePage(
   page.on("response", (r) => {
     if (r.status() >= 400) errors.push(r.status() + " " + r.url());
   });
+  if (url.startsWith("file:")) {
+    await page.context().setOffline(true);
+    page.on("request", (r) => {
+      if (/^https?:/.test(r.url()))
+        errors.push("Unexpected network request " + r.url().slice(0, 140));
+    });
+  }
   if (hook) {
     // Only test runs against Vite add scene probes. Production exposes no API.
     await page.route(/\/main.js(?:\?.*)?$/, async (route) => {

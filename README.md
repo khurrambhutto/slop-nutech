@@ -4,6 +4,8 @@ Walk around a 3D interpretation of the National University of Technology in Isla
 
 ![Academic Block courtyard](docs/courtyard.jpg)
 
+[Play on Cloudflare Pages](https://nutech-campus-roam.pages.dev/)
+
 ## Run locally
 
 Use a recent Node.js release supported by Vite 8, such as Node 22.12 or newer.
@@ -14,6 +16,10 @@ npm start
 ```
 
 Open the URL printed by Vite. Build the static site with `npm run build`. The files in `dist/` are ready for a web server. Hardware acceleration is recommended.
+
+Run `npm run portable` to create `dist/NUTECH-360.html`. Open that one file directly in Chrome or Edge to play offline. It includes the models, fonts, textures and game code. A normal site build clears this file, so run the portable command last.
+
+Press P to select graphics. Auto adjusts resolution in both directions as the load changes. Performance simplifies lighting, High uses the native screen resolution up to 4K, and Ultra supersamples lower resolution displays up to 3840 × 2160. The menu shows the actual rendering resolution. The game saves this preference in the browser.
 
 ## Around campus
 
@@ -28,7 +34,7 @@ The game starts in front of the Academic Block. Hold W to climb the steps and en
 | Academic | 7                 | Library reading room, quiet study tables and upper gallery                             |
 | Admin    | Terrace and lobby | Auditorium, stage, gallery and lobby                                                   |
 
-The lower library and the upper reading room share a spiral staircase. Walk to its landing and use the interaction prompt. The large auditorium has two side stairways to the stage. Its side exits lead to the Admin Block lobby. Use E inside the hall to switch projections.
+The lower library and the upper reading room share a spiral staircase. Walk to its landing and use the interaction prompt. The large auditorium has two side stairways to the stage. Its side exits lead to the Admin Block lobby. Use E inside the hall to cycle through orientation, convocation and the engineering showcase. Each event has its own projection and audience.
 
 ![Auditorium in the Admin Block](docs/auditorium.jpg)
 
@@ -55,6 +61,7 @@ The game includes the generated `public/art/campus/models.glb`. The editable sho
 1. [campus.cpp](assets/source/campus.cpp) generates metric models including the canopy, bookcases, spiral staircase and ornamental screens.
 2. [build.py](assets/source/build.py) brings the geometry into Blender, builds the furniture, clothing and exterior props, bakes vertex colours and saves the editable scene.
 3. [pack.mjs](assets/source/pack.mjs) validates, quantizes and compresses the GLB using Meshopt. Repeated objects share geometry at runtime.
+4. [audience.mjs](assets/source/audience.mjs) creates smaller index buffers for distant audience members. They share the original character textures and vertex data.
 
 ## Verification
 
@@ -64,9 +71,15 @@ The tests use Chrome with Playwright. They start and stop a development server a
 npm run build
 npm run test:all
 npm run benchmark
+npm run portable
+npm run test:portable
 ```
 
-The test suite covers all map destinations, connected walking routes, both lifts, the spiral staircase, the exam patrol and punch interactions. Set `WIDTH`, `HEIGHT` and `QUALITY` for benchmarks. `BASE_URL` can point the smoke test and benchmark at an existing server. The movement and character tests use a local Vite module probe.
+The test suite covers all map destinations, connected walking routes, both lifts, the spiral staircase, the exam patrol, punch interactions, audience changes, touch controls and graphics modes. The portable test disables networking and checks rendered frames. Set `WIDTH`, `HEIGHT` and `QUALITY` for benchmarks. `BASE_URL` can point the smoke test and benchmark at an existing server. The movement and character tests use a local Vite module probe.
+
+## Deployment
+
+Cloudflare Pages builds `main` from [khurrambhutto/virtual-nutech](https://github.com/khurrambhutto/virtual-nutech). The project is `nutech-campus-roam`. The build runs `npm run build` at the repository root and serves `dist`. All production models are checked in, so the host does not need Blender or a C++ compiler.
 
 ## Reconstruction and credits
 

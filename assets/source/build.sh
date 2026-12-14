@@ -10,3 +10,4 @@ else
     uv run --no-project --python 3.11 --with bpy==4.3.0 --with numpy==1.26.4 assets/source/build.py
 fi
 node assets/source/pack.mjs
+node assets/source/audience.mjs

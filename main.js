@@ -1,3 +1,4 @@
+import { loadResources } from "./resources";
 import { characterShadows } from "./shadows";
 import { graphics } from "./graphics";
 import { directory } from "./navigation";
@@ -26,6 +27,7 @@ import * as T from "three";
 import { createCampus, paint, places, walls, trees } from "./campus";
 import { createStudent, pedestrians } from "./player";
 import { createAudio } from "./audio";
+loadResources();
 const $ = (id) => document.getElementById(id);
 const canvas = $("world"),
   scene = new T.Scene(),
@@ -758,7 +760,7 @@ function tick(now) {
   });
   elapsed += dt;
   const office = inAdmin(pos.x, pos.z);
-  admin.update(dt, pos);
+  const event = admin.update(dt, pos);
   camera.updateMatrixWorld();
   frustum.setFromProjectionMatrix(
     projection.multiplyMatrices(
@@ -784,6 +786,7 @@ function tick(now) {
     office ? -1 : area ? floorAt(floorY) : null,
     frustum,
     exterior.visible,
+    event,
   );
   if (inLift && punch.active) punch.cancel();
   punch.update(dt, first);

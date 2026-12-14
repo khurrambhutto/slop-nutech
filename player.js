@@ -1,3 +1,4 @@
+import { makeAudience } from "./audience";
 import { base, level } from "./floors";
 import { stations, patrol } from "./exam";
 import { fitInvigilator } from "./models";
@@ -111,6 +112,9 @@ export function createStudent(
       showArms?.(first);
       if (first) root.visible = true;
     },
+    speak(time) {
+      rig?.speak(time);
+    },
     study(time, index) {
       rig?.seated(time, index);
       rig?.savePose();
@@ -136,7 +140,7 @@ export function createStudent(
       }
       walk.timeScale = jump ? 0.4 : Math.min(2.1, speed / 1.48);
       mixer.update(dt);
-      if (role === "teacher" || reaction) rig.savePose();
+      if (role === "teacher" || role === "speaker" || reaction) rig.savePose();
     },
   };
 }
@@ -266,12 +270,31 @@ export function pedestrians(scene, shadowTexture) {
   }
   let initialized = false;
   people.push(...students, invigilator, ...sitting);
+  const speaker = createStudent(scene, "arjun", 0xb0c7d3, false, "speaker");
+  speaker.root.position.set(2.261, 1.774, -82.67);
+  speaker.root.rotation.y = Math.PI / 2;
+  people.push(speaker);
+  const audience = makeAudience(scene, model);
+  const fixedCount = people.length;
   const body = new T.Sphere(new T.Vector3(), 2.1);
-  const update = (time, dt, pos, floor, frustum, exterior = true) => {
+  const update = (
+    time,
+    dt,
+    pos,
+    floor,
+    frustum,
+    exterior = true,
+    event = -1,
+  ) => {
     if (!initialized) {
       for (const pupil of sitting) pupil.root.visible = false;
       invigilator.root.visible = shadow.visible = false;
       initialized = true;
+    }
+    speaker.root.visible = event >= 0;
+    if (speaker.root.visible) {
+      speaker.animate(dt, 0, false);
+      speaker.speak(time);
     }
     examine(dt, floor === 4);
     for (const update of locals) update(time, dt, pos);
@@ -298,10 +321,12 @@ export function pedestrians(scene, shadowTexture) {
 
       student.animate(dt, speed, false);
     });
-    for (const person of people) if (person.reacting) person.response(dt);
+    for (let i = 0; i < fixedCount; i++)
+      if (people[i].reacting) people[i].response(dt);
+    audience.update(event, time, dt, pos, frustum, people, fixedCount);
   };
   // Positions the audio engine uses for nearby footsteps.
   update.people = people;
-  update.ready = Promise.all(people.map((p) => p.ready));
+  update.ready = Promise.all([...people.map((p) => p.ready), audience.ready]);
   return update;
 }

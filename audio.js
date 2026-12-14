@@ -1546,6 +1546,7 @@ export function createAudio() {
 
     // NPC footsteps within earshot.
     for (const person of s.people) {
+      if (person.role === "audience" || person.role === "seated") continue;
       const p = person.root.position;
       let w = walkers.get(person);
       if (!w) walkers.set(person, (w = { x: p.x, z: p.z, acc: rnd(0, 0.7) }));

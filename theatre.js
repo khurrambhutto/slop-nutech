@@ -9,6 +9,27 @@ const linen = "#f8ead6",
   brass = "#edbb68",
   rail = "#634024",
   ivory = "#fff7ec";
+// The audience and the chair geometry share these exact seat centres.
+export const seats = [];
+for (let row = 0; row < 12; row++)
+  for (let side of [-1, 1])
+    for (let j = 0; j < 14; j++)
+      seats.push({
+        row,
+        u: side * (1.424 + j * 0.627),
+        d: 4.6 + (row + 0.5) * 1.01,
+        y: -0.16 * (row + 0.5),
+      });
+for (let row = 0; row < 3; row++)
+  for (let side of [-1, 1])
+    for (let j = 0; j < 10; j++)
+      seats.push({
+        row,
+        u: side * (3.775 + j * 0.661),
+        d: 1.186 + row * 1.12,
+        y: 3.808 + (2 - row) * 0.32,
+        balcony: true,
+      });
 function slide(paint, k) {
   return paint(2048, 1152, (c, w, h) => {
     const wash = c.createLinearGradient(0, 0, w, h);
@@ -96,13 +117,18 @@ export function makeTheatre({
         "#ffe4a6",
         "lamp",
       );
-      // A dark acoustic shell surrounds the upholstery on the backs of the seats.
-      for (let j = 0; j < 14; j++) {
-        const u = side * (1.424 + j * 0.627);
-        const name = row < 5 ? "TheatreRed" : "TheatreBlue";
-        place(name, u, y, d, pi, 1, row % 3 === 0 ? "#ebeeee" : "#ffffff");
-      }
     }
+  }
+  for (const { row, u, y, d } of seats) {
+    place(
+      row < 5 ? "TheatreRed" : "TheatreBlue",
+      u,
+      y,
+      d,
+      pi,
+      1,
+      row % 3 === 0 ? "#ebeeee" : "#ffffff",
+    );
   }
   for (let s of [-1, 1]) block(s * 5.504, 10.67, 8.811, 12.02, 1.1);
   B(0, -2.038, 19.467, 22.93, 0.236, 5.574, ivory, "carpet");
@@ -188,8 +214,8 @@ export function makeTheatre({
     B(u, -0.33, 26.398, 1.264, 0.766, 0.083, "#48271f");
     B(u, -0.33, 26.339, 1.179, 0.667, 0.046, "#25272c");
   }
-  place("Lectern", -5.67, -0.829, 23.698, 0, 1.125);
-  panel(-5.67, -0.038, 23.364, 0.48, 0.48, badge);
+  place("Lectern", -5.67, -0.829, 23.698, 0, 0.918);
+  panel(-5.67, -0.226, 23.426, 0.438, 0.438, badge);
   block(-5.67, 23.69, 1.134, 0.94, 1.6);
   B(5.57, -0.285, 24.191, 1.806, 1.083, 0.816, "#6d3a25", "wood");
   B(5.57, 0.294, 24.191, 1.824, 0.094, 0.836, bronze, "wood");
@@ -340,9 +366,6 @@ export function makeTheatre({
     const y = 3.808 + (2 - j) * 0.32,
       d = 1.186 + j * 1.12;
     B(0, y - 0.422, d, 22.782, 0.842, 1.14, bronze);
-    for (let s of [-1, 1])
-      for (let k = 0; k < 10; k++)
-        place("TheatreRed", s * (3.775 + k * 0.661), y, d, pi);
   }
   B(0, 5.213, 2.35, 6.32, 2.968, 3.474, linen);
   B(0, 5.501, 4.12, 5.736, 1.446, 0.18, black);
@@ -405,13 +428,18 @@ export function makeTheatre({
       );
   }
   let current = 0;
-  return () => {
-    current = (current + 1) % pages.length;
-    display.material.map = pages[current];
-    return [
-      "Student orientation",
-      "Annual convocation",
-      "Engineering showcase",
-    ][current];
+  return {
+    get page() {
+      return current;
+    },
+    next() {
+      current = (current + 1) % pages.length;
+      display.material.map = pages[current];
+      return [
+        "Student orientation",
+        "Annual convocation",
+        "Engineering showcase",
+      ][current];
+    },
   };
 }

@@ -266,7 +266,8 @@ export function pedestrians(scene, shadowTexture) {
   }
   let initialized = false;
   people.push(...students, invigilator, ...sitting);
-  const update = (time, dt, pos, floor) => {
+  const body = new T.Sphere(new T.Vector3(), 2.1);
+  const update = (time, dt, pos, floor, frustum, exterior = true) => {
     if (!initialized) {
       for (const pupil of sitting) pupil.root.visible = false;
       invigilator.root.visible = shadow.visible = false;
@@ -282,9 +283,13 @@ export function pedestrians(scene, shadowTexture) {
         root = student.root;
       root.position.set(x + (u - x) * f, 0.02, z + (v - z) * f);
       root.position.y += groundHeight(root.position.x, root.position.z);
+      body.center.copy(root.position);
+      body.center.y += 0.91;
+      const distance = root.position.distanceToSquared(pos);
       root.visible =
-        (floor === null || (floor === 0 && pos.z > -135)) &&
-        root.position.distanceToSquared(pos) < 58 * 58;
+        exterior &&
+        distance < 58 * 58 &&
+        (distance < 18 * 18 || !frustum || frustum.intersectsSphere(body));
       if (!root.visible) return;
       const heading = Math.atan2(x - u, z - v) + (t > 1 ? Math.PI : 0);
       const gap = heading - root.rotation.y;

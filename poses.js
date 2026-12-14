@@ -134,6 +134,49 @@ export function poseRig(actor) {
       aim(elbow, hand, -sign * 0.168, -0.055, 0.181, 0.14 + 0.86 * look);
     }
   }
+  // Both Rocketbox hands use local X along the fingers and +Y into the palm.
+  // Align the wrist independently of the arm swing in the current walk cycle.
+  const wrist = new T.Quaternion().setFromRotationMatrix(
+    new T.Matrix4().makeBasis(
+      new T.Vector3(0, 0, 1),
+      new T.Vector3(0, -1, 0),
+      new T.Vector3(1, 0, 0),
+    ),
+  );
+  const axis = new T.Vector3();
+  function fist(hand, sign, weight, extend) {
+    hand.parent.getWorldQuaternion(parentQ);
+    jointQ
+      .copy(rootQ)
+      .multiply(delta.setFromAxisAngle(axis.set(1, 0, 0), -0.45 * (1 - extend)))
+      .multiply(
+        delta.setFromAxisAngle(
+          axis.set(0, 1, 0),
+          -sign * (0.49 - 0.36 * extend),
+        ),
+      )
+      .multiply(
+        delta.setFromAxisAngle(axis.set(0, 0, 1), -sign * (1.24 - 1 * extend)),
+      )
+      .multiply(wrist)
+      .premultiply(parentQ.invert());
+    hand.quaternion.slerp(jointQ, weight);
+    const prefix = sign === 1 ? "LeftHand" : "RightHand";
+    for (const digit of ["Index", "Middle", "Ring", "Pinky", "Thumb"]) {
+      for (let k = 1; k <= 3; k++) {
+        const finger = joints[prefix + digit + k];
+        if (!finger) continue;
+        const amount =
+          digit === "Thumb"
+            ? [0, 0.44, 0.53, 0.32][k]
+            : [0, 1.07, 1.41, 0.86][k];
+        jointQ
+          .copy(rest.get(finger))
+          .multiply(delta.setFromAxisAngle(axis.set(0, 0, 1), amount));
+        finger.quaternion.slerp(jointQ, weight);
+      }
+    }
+  }
   function punch(t, which, first) {
     start();
     const ramp = T.MathUtils.smootherstep;
@@ -163,25 +206,7 @@ export function poseRig(actor) {
         0.159 + 0.146 * extend,
         weight,
       );
-      if (fingers)
-        aim(
-          hand,
-          fingers,
-          -sign * 0.016,
-          0.056 - 0.055 * extend,
-          0.109,
-          weight,
-        );
-      for (const digit of ["Index", "Middle", "Ring", "Pinky", "Thumb"]) {
-        for (let k = 1; k <= 3; k++) {
-          const finger =
-            joints[(sign === 1 ? "Left" : "Right") + "Hand" + digit + k];
-          if (finger)
-            finger.rotateZ(
-              -weight * (digit === "Thumb" ? 0.28 : k === 2 ? 1.19 : 0.92),
-            );
-        }
-      }
+      if (fingers) fist(hand, sign, weight, extend);
     }
   }
   function flinch(t, angle, side, atDesk) {

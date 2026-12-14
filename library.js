@@ -103,6 +103,7 @@ export function library({
         B(x, a + 4.068, 9, 0.021, 0.015, 18, "#c5c6c2");
     }
     for (let x = -20; x <= 20; x += 5) {
+      if (x === 0) continue;
       B(x, a + 1.985, 0.162, 4.12, 2.52, 0.14, ink);
       B(x, a + 1.985, 0.255, 3.954, 2.348, 0.077, "#ddf1ff", light);
       for (let j = -1; j <= 1; j++)
@@ -111,6 +112,34 @@ export function library({
       B(x, a + 0.717, 0.304, 4.224, 0.097, 0.508, "#a99781");
       B(x, a + 3.207, 0.32, 4.23, 0.141, 0.246, woodTone, wood);
       if (i === 6) B(x, a + 2.987, 0.393, 4.03, 0.436, 0.049, "#667176");
+    }
+    // A reader leaving the lift faces the front glazing, so the stacks are
+    // to their right. Keep the first sign visible from inside either car.
+    for (let k = -16; k <= 16; k++)
+      B(k * 0.154, a + 2.07, 0.242, 0.102, 4.093, 0.147, woodTone, wood);
+    B(0, a + 2.11, 0.371, 4.321, 2.264, 0.114, teal);
+    const board = paint(1536, 768, (c, w, h) => {
+      c.fillStyle = "#184a42";
+      c.fillRect(0, 0, w, h);
+      c.textAlign = "center";
+      c.fillStyle = "#efd18a";
+      c.font = "bold 76px Arial";
+      c.fillText("N U T E C H     /     0" + i, w / 2, 131);
+      c.font = "bold 146px Georgia";
+      c.fillStyle = "#fff9ed";
+      c.fillText(i === 6 ? "Library" : "Quiet reading", w / 2, 359);
+      c.fillStyle = "#e6c472";
+      c.fillRect(105, 453, w - 210, 5);
+      c.fillStyle = "#fff9ed";
+      c.font = "bold 69px Arial";
+      c.fillText("←  Study tables", 373, 616);
+      c.fillText(i === 6 ? "Book stacks  →" : "Reading room  →", 1158, 616);
+    });
+    panel(0, a + 2.132, 0.441, 4.111, 2.067, board, pi);
+    for (let s of [-1, 1]) {
+      plant(s * 2.713, 1.064, i, 1.37);
+      prop("OliveSofa", s * 4.619, a, 1.533, pi);
+      hit(s * 4.619, 1.533, 2.152, 0.886, i, 1);
     }
     // Library wayfinding on the lift-facing wall.
     label(

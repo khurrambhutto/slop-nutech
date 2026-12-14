@@ -1,3 +1,5 @@
+import { characterShadows } from "./shadows";
+import { graphics } from "./graphics";
 import { directory } from "./navigation";
 import {
   makeAdmin,
@@ -63,7 +65,8 @@ sky.rotation.y = -1.02;
 scene.add(sky);
 const exterior = new T.Group();
 scene.add(exterior);
-const outsideReady = createCampus(exterior);
+const shadows = characterShadows(renderer);
+const outsideReady = createCampus(exterior, shadows.receive);
 const atlas = makeAtlas(trees);
 const interior = makeInterior(scene);
 const admin = makeAdmin(scene);
@@ -115,20 +118,9 @@ let yaw = 0,
   run = false,
   drag = null,
   toastId,
-  quality = 0,
-  cameraLength = 5,
-  ratio = 1.25;
+  cameraLength = 5;
 const clamp = T.MathUtils.clamp;
-function resize() {
-  camera.aspect = innerWidth / innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setPixelRatio(
-    Math.min(devicePixelRatio, ratio, 3840 / innerWidth, 2304 / innerHeight),
-  );
-  renderer.setSize(innerWidth, innerHeight, false);
-}
-onresize = resize;
-resize();
+const quality = graphics(renderer, camera, sun);
 function toast(message) {
   $("toast").textContent = message;
   $("toast").style.opacity = 1;
@@ -285,15 +277,6 @@ dialog.addEventListener(
 $("map").onclick = $("travel").onclick = () => menu(true);
 $("pause").onclick = () => menu();
 $("close").onclick = $("resume").onclick = () => dialog.close();
-$("quality").onclick = () => {
-  quality = (quality + 1) % 3;
-  ratio = [1.25, 0.72, 1.5][quality];
-  renderer.shadowMap.enabled = quality !== 1;
-  sun.shadow.needsUpdate = true;
-  $("quality").textContent =
-    "Graphics · " + ["Auto", "Performance", "High"][quality];
-  resize();
-};
 function cameraMode() {
   first = !first;
   player.root.visible = !first;
@@ -735,11 +718,13 @@ function drawMap(big = false, highlight = -1) {
   if (!big) {
     if (!climb && !interior.riding()) travel.track(pos, area);
     const stop = stops.find((s) => s.floor === floorAt(floorY));
-    $("floorLabel").textContent = office
-      ? "Admin Block"
-      : area
-        ? stop.label + (stop.floor === 7 ? " · Library" : "")
-        : "Campus";
+    $("floorLabel").textContent = interior.riding()
+      ? "Academic Block"
+      : office
+        ? "Admin Block"
+        : area
+          ? stop.label + (stop.floor === 7 ? " · Library" : "")
+          : "Campus";
     document.querySelector("#location strong").textContent = interior.riding()
       ? "Lift · " + (interior.destination() || "G")
       : climb
@@ -749,11 +734,12 @@ function drawMap(big = false, highlight = -1) {
 }
 let last = 0,
   update = -500,
-  elapsed = 0,
-  frames = 0,
-  total = 0;
+  elapsed = 0;
+const frustum = new T.Frustum(),
+  projection = new T.Matrix4();
 function tick(now) {
-  const dt = Math.min(0.052, (now - last) * 0.001);
+  const frameTime = (now - last) * 0.001;
+  const dt = Math.min(0.052, frameTime);
   last = now;
   requestAnimationFrame(tick);
   if (dialog.open || document.hidden) return;
@@ -773,15 +759,34 @@ function tick(now) {
   elapsed += dt;
   const office = inAdmin(pos.x, pos.z);
   admin.update(dt, pos);
+  camera.updateMatrixWorld();
+  frustum.setFromProjectionMatrix(
+    projection.multiplyMatrices(
+      camera.projectionMatrix,
+      camera.matrixWorldInverse,
+    ),
+  );
+  const throughEntrance = interior.update(
+    dt,
+    pos,
+    quality.mode,
+    floorY,
+    camera,
+    frustum,
+  );
   exterior.visible = office
     ? pos.x < -18.5 || pos.x > 43.5
-    : !area ||
-      (floorY < base + level - 0.3 &&
-        (camera.position.z > -129 || Math.cos(yaw) < 0.82));
-  walkers(elapsed, dt, pos, office ? -1 : area ? floorAt(floorY) : null);
+    : !area || throughEntrance;
+  walkers(
+    elapsed,
+    dt,
+    pos,
+    office ? -1 : area ? floorAt(floorY) : null,
+    frustum,
+    exterior.visible,
+  );
   if (inLift && punch.active) punch.cancel();
   punch.update(dt, first);
-  interior.update(dt, pos, quality, floorY);
 
   if (now - update > 100) {
     action = office
@@ -801,24 +806,15 @@ function tick(now) {
       String(minutes % 60).padStart(2, "0") +
       (minutes % 1440 >= 720 ? " PM" : " AM");
   }
+  shadows.render(player, walkers.people, !area && quality.mode !== 1);
   if (
     renderer.shadowMap.enabled &&
     (sun.shadow.map === null || sun.shadow.needsUpdate)
   ) {
     renderer.shadowMap.needsUpdate = true;
   }
-  drawScene(scene, quality === 2 || (quality === 0 && ratio > 0.77));
-  if (!quality && elapsed > 2 && ratio > 0.77) {
-    total += dt;
-    frames++;
-    if (frames >= 65) {
-      if (total > 1.83 && ratio > 0.77) {
-        ratio = Math.max(0.77, Math.min(devicePixelRatio, ratio) - 0.12);
-        resize();
-      }
-      frames = total = 0;
-    }
-  }
+  drawScene(scene, quality.effects, quality.mode);
+  if (elapsed > 2) quality.sample(frameTime);
 }
 const manager = T.DefaultLoadingManager;
 manager.onProgress = (_, loaded, total) => {

@@ -838,3 +838,68 @@ dialog[data-mode="atlas"] {
     transition: none;
   }
 }
+@media (pointer: coarse) {
+  #interact {
+    font-size: 12px;
+    height: 40px;
+  }
+}
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 575px) and (min-width: 666px) {
+  dialog[data-mode="atlas"] {
+    width: 96vw;
+    height: 92dvh;
+    overflow: hidden;
+  }
+  #atlas:not([hidden]) {
+    display: grid;
+    grid-template-columns: 0.87fr 1fr;
+    height: 100%;
+  }
+  .mapSheet {
+    padding: 12px 14px;
+    justify-content: space-between;
+  }
+  .mapSheet small,
+  .legend {
+    font-size: 10px;
+  }
+  .mapSheet h1 {
+    font-size: 26px;
+    margin: 3px 0 8px;
+  }
+  .legend {
+    margin-top: 8px;
+  }
+  #big {
+    max-width: calc(95dvh - 109px);
+  }
+  .directory {
+    overflow: auto;
+    height: 100%;
+    padding: 12px 15px;
+  }
+  .directory button {
+    height: 40px;
+    font-size: 11px;
+    gap: 5px;
+    padding: 4px 6px;
+  }
+  .directory .pin {
+    height: 21px;
+    width: 21px;
+    font-size: 10px;
+  }
+  .directory .progress {
+    padding-right: 36px;
+  }
+  .progress h2 {
+    font-size: 21px;
+  }
+  #close {
+    top: 6px;
+    right: 9px;
+  }
+  .directory .visited svg {
+    width: 11px;
+  }
+}

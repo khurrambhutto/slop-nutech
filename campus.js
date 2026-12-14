@@ -25,7 +25,7 @@ export function paint(w, h, fn) {
   t.anisotropy = 4;
   return t;
 }
-export function createCampus(scene) {
+export function createCampus(scene, receive) {
   const models = modelBatch(scene),
     place = models.place;
   let frame = null;
@@ -198,7 +198,8 @@ export function createCampus(scene) {
   function shade(x, z, w, d, y = 0.028) {
     add(quad, x, y, z, w, d, 1, "white", -pi / 2, 0, 0, occlusion);
   }
-  makeGround(scene, load);
+  receive(solid);
+  makeGround(scene, load, receive);
   function sign(str, x, y, z, w, h, fg, bg, rot = 0) {
     const map = paint(1024, 128, (c) => {
       c.fillStyle = bg;

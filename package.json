@@ -12,7 +12,9 @@
     "assets": "bash assets/source/build.sh",
     "test:exam": "node tests/exam.mjs",
     "test:punch": "node tests/punch.mjs",
-    "test:all": "npm test && npm run test:routes && npm run test:exam && npm run test:punch"
+    "test:all": "npm test && npm run test:routes && npm run test:exam && npm run test:punch && npm run test:interface && npm run test:graphics",
+    "test:interface": "node tests/interface.mjs",
+    "test:graphics": "node tests/graphics.mjs"
   },
   "keywords": [],
   "author": "",

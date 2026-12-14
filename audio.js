@@ -1,3 +1,7 @@
+import { base as BASE, level as LEVEL, floorAt } from "./floors";
+import { gate as entranceGate, groundHeight } from "./layout";
+import { stations } from "./exam";
+
 // Spatial game audio, synthesised in the browser when sound is first enabled.
 // No audio files ship with the game. Footsteps are rendered as banks of random
 // variations per surface, rooms get their own convolution reverbs, and the
@@ -12,9 +16,7 @@ const ramp = (v, a, b) => {
 };
 const white = () => Math.random() * 2 - 1;
 
-// Interior coordinates (see interior.js): local x east, depth d north of the steps.
-const BASE = 2.5,
-  LEVEL = 4.25;
+// Interior coordinates use the same axes as the academic floor plans.
 const world = (x, d, floor = 0, h = 1.2) => [
   x - 7,
   BASE + floor * LEVEL + h,
@@ -440,15 +442,15 @@ const OUTDOOR_TALK = [
   [6, 1.5, -108.5],
   [-9, 1.5, -31],
   [3, 1.5, 14],
-];
+].map(([x, y, z]) => [x, y + groundHeight(x, z), z]);
 const INDOOR_TALK = [
   world(-4.85, 6.73, 0, 1.55),
-  world(3, 2.5, 0, 1.55),
+  world(-13.8, 8, 0, 1.4),
   world(-3, 1.6, 1, 1.55),
 ];
 const LAB = world(15.5, 9, 0, 1);
 const CLASSROOM_PROJECTOR = world(19, 9, 1, 2.6);
-const CLOCK = world(-22.5, 9, 1, 2.7);
+const CLOCK = world(-22.5, 9, 7, 2.7);
 const ENTRANCE = world(0, 0, 0, 1.4);
 const VOWELS = [
   [730, 1090],
@@ -861,6 +863,7 @@ export function createAudio() {
     beds.lab = gainNode(0);
     const lab = spot(LAB, indoorBus, { ref: 4, hrtf: false, air: false });
     beds.lab.connect(lab);
+    beds.labPosition = lab;
     loop(buffers.pink, chain(bandpass(1150, 1.6), beds.lab), 0.1);
     loop(buffers.white, chain(highpass(6000), beds.lab), 0.008);
     for (const [f, g] of [
@@ -1120,10 +1123,10 @@ export function createAudio() {
     const dir = Math.random() < 0.5 ? 1 : -1,
       bike = Math.random() < 0.3,
       speed = rnd(11, bike ? 16 : 21),
-      z = rnd(44, 53),
+      x = entranceGate.x - rnd(9, 18),
       span = 300,
       dur = span / speed,
-      x0 = -dir * span * 0.5,
+      z0 = entranceGate.z - dir * span * 0.5,
       t = now() + 0.05;
     const p = new PannerNode(ctx, {
       panningModel: "HRTF",
@@ -1133,20 +1136,20 @@ export function createAudio() {
       maxDistance: 1000,
     });
     if (p.positionX) {
-      p.positionX.setValueAtTime(x0, t);
-      p.positionX.linearRampToValueAtTime(x0 + dir * span, t + dur);
-      p.positionY.value = 0.8;
-      p.positionZ.value = z;
-    } else p.setPosition(x0, 0.8, z);
+      p.positionZ.setValueAtTime(z0, t);
+      p.positionZ.linearRampToValueAtTime(z0 + dir * span, t + dur);
+      p.positionY.value = groundHeight(x, entranceGate.z) + 0.8;
+      p.positionX.value = x;
+    } else p.setPosition(x, 0.8, z0);
     const N = 96,
       doppler = new Float32Array(N),
       air = new Float32Array(N);
     for (let i = 0; i < N; i++) {
-      const x = x0 + (dir * span * i) / (N - 1),
+      const z = z0 + (dir * span * i) / (N - 1),
         dx = x - listener.x,
         dz = z - listener.z,
         d = Math.hypot(dx, dz) || 1;
-      doppler[i] = 343 / (343 + (dx * dir * speed) / d);
+      doppler[i] = 343 / (343 + (dz * dir * speed) / d);
       air[i] = clamp(18000 * Math.exp(-d / 32), 350, 16000);
     }
     const bus = new GainNode(ctx, { gain: 0 });
@@ -1321,10 +1324,10 @@ export function createAudio() {
       creak: t + rnd(0.9, 1.6),
     };
   }
-  function liftUpdate(travel) {
+  function liftUpdate({ travel, duration }) {
     if (!liftHum) return;
     const t = now(),
-      u = clamp((travel - 0.65) / 2.07, 0, 1),
+      u = clamp((travel - 0.61) / (duration - 0.77), 0, 1),
       v = (30 * u * u * (1 - u) * (1 - u)) / 1.875;
     liftHum.rumble.gain.setTargetAtTime(
       travel > 0.5 ? 0.22 + 0.5 * v : 0.05,
@@ -1477,7 +1480,10 @@ export function createAudio() {
 
     const lx = s.pos.x + 7,
       ld = -s.pos.z - 128,
-      upper = s.floor >= BASE + LEVEL - 0.35,
+      floor = floorAt(s.floor),
+      upper = floor > 0,
+      exam = s.area === "Exam Lab 401",
+      library = floor >= 6 && ld >= 0 && !s.inLift,
       inside = !!s.area,
       st = s.interior;
     breathe(dt, s.sprinting, s.firstPerson);
@@ -1513,9 +1519,10 @@ export function createAudio() {
     });
     if (st.ride && !memory.ride) liftStart();
     if (st.ride) {
-      liftUpdate(st.ride.travel);
+      liftUpdate(st.ride);
       memory.rideTravel = st.ride.travel;
-    } else if (memory.ride) liftStop(memory.rideTravel > 2.5);
+    } else if (memory.ride)
+      liftStop(memory.rideTravel >= memory.ride.duration - 0.08);
     memory.ride = st.ride ? { ...st.ride } : null;
     if (st.screens !== memory.screens) {
       // A ripple of monitor power switches across the room.
@@ -1565,13 +1572,30 @@ export function createAudio() {
     let name = "outdoor",
       weights = { outdoor: 1, hall: nearDoor * 0.4 };
     if (s.inLift) ((name = "lift"), (weights = { room: 0.45 }));
-    else if (s.area === "Atrium" || s.area === "Upper Gallery")
+    else if (s.area === "Auditorium" || s.area === "Stage") {
+      name = "auditorium";
+      weights = { hall: 1.38, soft: 0.19 };
+    } else if (
+      [
+        "Atrium",
+        "Upper Gallery",
+        "Admin Lobby",
+        "Admin Gallery",
+        "Exam Lobby",
+      ].includes(s.area)
+    )
       ((name = "hall"), (weights = { hall: 1 }));
-    else if (s.area === "Computer Lab" || s.area === "Classroom")
+    else if (
+      exam ||
+      s.area === "Computer Lab" ||
+      s.area === "Classroom" ||
+      s.area === "Café"
+    )
       ((name = "room"), (weights = { room: 1, hall: 0.2 }));
     else if (s.area) ((name = "soft"), (weights = { soft: 1, hall: 0.12 }));
     if (name !== env || name === "outdoor") setEnv(name, weights);
-    const exposure = inside && !upper ? st.entrance * (1 - ramp(ld, 0, 7)) : 0;
+    const exposure =
+      s.area === "Atrium" && !upper ? st.entrance * (1 - ramp(ld, 0, 7)) : 0;
     occlusion.gain.setTargetAtTime(
       inside ? (upper ? 0.16 : 0.22) + 0.55 * exposure : 1,
       t,
@@ -1583,10 +1607,18 @@ export function createAudio() {
       0.3,
     );
     indoorBus.gain.setTargetAtTime(inside ? 1 : 0.35 * nearDoor, t, 0.3);
-    const labNear = inside && !upper ? 1 : 0;
-    beds.lab.gain.setTargetAtTime(labNear * (st.screens ? 1 : 0.25), t, 0.5);
+    const labNear = s.area === "Computer Lab" || s.area === "Atrium";
+    if (beds.exam !== exam) {
+      setPos(beds.labPosition, ...(exam ? world(15.32, 9, 4, 1) : LAB));
+      beds.exam = exam;
+    }
+    beds.lab.gain.setTargetAtTime(
+      exam ? 0.68 : labNear ? (st.screens ? 1 : 0.25) : 0,
+      t,
+      0.5,
+    );
     beds.projector.gain.setTargetAtTime(
-      inside && upper && st.projector ? 1 : 0,
+      floor === 1 && st.projector ? 1 : 0,
       t,
       st.projector ? 0.9 : 1.6,
     );
@@ -1611,14 +1643,18 @@ export function createAudio() {
       beds.leafLevel = 0.012 + 0.05 * gust;
     }
     beds.leaves.gain.setTargetAtTime(beds.leafLevel * rnd(0.6, 1.4), t, 0.06);
-    const gate = ramp(s.pos.z, -90, 25);
+    const gate = 1 - ramp(s.pos.x - entranceGate.x, -4, 91);
     beds.traffic.gain.setTargetAtTime(0.025 + 0.09 * gate, t, 0.5);
     beds.hiss.gain.setTargetAtTime(0.004 + 0.012 * gate, t, 0.5);
 
     // Conversations near where people gather.
     for (let i = 0; i < talkers.length; i++)
       talkers[i](t, i < INDOOR_TALK.length ? 0.028 : 0.032);
-    beds.talkIn.gain.setTargetAtTime(inside ? 1 : 0.6, t, 0.4);
+    beds.talkIn.gain.setTargetAtTime(
+      inside ? (floor >= 4 || ld < 0 || s.inLift ? 0 : 1) : 0.6,
+      t,
+      0.4,
+    );
 
     // Scheduled one-shots.
     timers.bird -= 0.1;
@@ -1638,14 +1674,17 @@ export function createAudio() {
     }
     if (inside) {
       timers.typing -= 0.1;
-      if (timers.typing <= 0 && st.screens && !upper && lx > 0) {
+      if (timers.typing <= 0 && (exam || (labNear && st.screens && lx > 0))) {
         // A burst of typing at one of the lab desks.
-        const desk = world(
-          pick([12.3, 15.49, 18.68]) + 0.2,
-          pick([2.47, 9.02, 15.5]) + rnd(-1.3, 1.3),
-          0,
-          0.8,
-        );
+        const station = pick(stations);
+        const desk = exam
+          ? world(station.x, station.d, 4, 0.8)
+          : world(
+              pick([12.3, 15.49, 18.68]) + 0.2,
+              pick([2.47, 9.02, 15.5]) + rnd(-1.3, 1.3),
+              0,
+              0.8,
+            );
         const out = spot(desk, indoorBus, { ref: 1, roll: 1.2 });
         let k = t + 0.05;
         const keys = Math.floor(rnd(5, 32));
@@ -1669,10 +1708,10 @@ export function createAudio() {
         timers.typing = k - t + rnd(0.5, 4);
       }
       timers.library -= 0.1;
-      if (timers.library <= 0 && lx < 4) {
+      if (library && timers.library <= 0) {
         timers.library = rnd(5, 14);
         const out = spot(
-          world(rnd(-21, -9), rnd(3, 15), +upper, 0.8),
+          world(lx > 6 ? rnd(9, 20) : rnd(-21, -9), rnd(3, 15), floor, 0.8),
           indoorBus,
           { ref: 1.2 },
         );
@@ -1689,7 +1728,7 @@ export function createAudio() {
         setTimeout(() => out.disconnect(), 1500);
       }
       // Wall clock in the reading room.
-      if (upper && lx < -3 && t >= timers.tick) {
+      if (library && floor === 7 && lx < -3 && t >= timers.tick) {
         const at = Math.max(t + 0.05, Math.ceil(t));
         play(
           buffers.tick[Math.round(at) % 2],
@@ -1771,7 +1810,29 @@ export function createAudio() {
       const t = now();
       if (message === "Lift in motion")
         (beep(foley, t, 880, 0.09, 0.05), relay(foley, 0.2));
-      else if (message.startsWith("On the shelf")) {
+      else if (message.includes("chai") || message.startsWith("Chai")) {
+        bell(foley, t, 1494, 0.031);
+        bell(foley, t + 0.109, 1824, 0.023);
+        if (message.startsWith("Chai"))
+          noiseBurst(chain(bandpass(2100, 0.73), foley), t + 0.17, 0.62, {
+            kind: "pink",
+            attack: 0.12,
+            release: 0.29,
+            gain: 0.09,
+          });
+      } else if (
+        [
+          "Student orientation",
+          "Annual convocation",
+          "Engineering showcase",
+        ].includes(message)
+      ) {
+        relay(foley, 0.19, t);
+        play(pick(buffers.key), dry, { gain: 0.09, rate: 1.16, at: t + 0.024 });
+      } else if (
+        message.startsWith("On the shelf") ||
+        message.startsWith("Study notes")
+      ) {
         play(pick(buffers.book), dry, { gain: 0.16, rate: rnd(0.9, 1.1) });
         for (let i = 0; i < 3; i++)
           play(pick(buffers.page), dry, {

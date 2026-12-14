@@ -3,7 +3,7 @@ import { paths, groundHeight, within } from "./layout";
 
 // Split the terrain once along path and grade boundaries. This keeps the
 // paving flush with the grass and removes layers of overlapping planes.
-export function makeGround(scene, load) {
+export function makeGround(scene, load, receive) {
   const axes = [0, 1].map((axis) => {
     const edges =
       axis === 0
@@ -114,6 +114,7 @@ export function makeGround(scene, load) {
       `,
         );
     };
+    receive(mat);
     const surface = new T.Mesh(geo, mat);
     surface.receiveShadow = true;
     scene.add(surface);

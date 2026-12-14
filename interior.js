@@ -544,11 +544,11 @@ export function makeInterior(scene) {
       boxPart(car, side * 0.984, 1.37, -1.22, 0.06, 2.74, 2.41, "#8c8780");
       boxPart(car, side * 0.89, 1.04, -1.29, 0.055, 0.065, 1.69, "#c2c5c7");
       boxPart(car, side * 0.939, 1.46, -0.52, 0.029, 0.59, 0.14, ink);
-      for (let i = 0; i < 4; i++)
+      for (let i = 0; i < stops.length; i++)
         boxPart(
           car,
           side * 0.916,
-          1.16 + 0.124 * i,
+          1.211 + 0.119 * i,
           -0.52,
           0.02,
           0.08,
@@ -562,7 +562,31 @@ export function makeInterior(scene) {
     boxPart(car, 0, 2.72, -1.22, 2, 0.08, 2.46, coal);
     boxPart(car, 0, 2.67, -1.22, 1.66, 0.04, 1.97, "#ffffef");
     boxPart(car, 0, -0.04, -1.22, 2, 0.11, 2.46, "#635e55");
-    return { x, car, panels, innerDoors, open: 0, at: 0, travel: 0 };
+    const display = new T.Mesh(
+      new T.PlaneGeometry(0.441, 0.156),
+      new T.MeshBasicMaterial({ map: readout(0) }),
+    );
+    display.position.set(0, 2.342, -0.198);
+    display.rotation.y = Math.PI;
+    car.add(display);
+    return { x, car, panels, display, innerDoors, open: 0, at: 0, travel: 0 };
+  }
+  const indicators = new Map();
+  function readout(i, arrow = "") {
+    const text = arrow + " " + (i || "G");
+    if (!indicators.has(text))
+      indicators.set(
+        text,
+        paint(320, 112, (c, w, h) => {
+          c.fillStyle = "#132025";
+          c.fillRect(0, 0, w, h);
+          c.fillStyle = "#ffb34c";
+          c.font = "bold 86px monospace";
+          c.textAlign = "center";
+          c.fillText(text.trim(), w / 2, 83);
+        }),
+      );
+    return indicators.get(text);
   }
   const elevator = [lift(-1), lift(1)];
   let ride = null;
@@ -597,6 +621,7 @@ export function makeInterior(scene) {
         ride.at = ride.to;
         ride.car.position.y = ride.at * level;
         ride.travel = 0;
+        ride.display.material.map = readout(ride.at);
         const end = base + ride.at * level;
         ride = null;
         return end;
@@ -605,10 +630,17 @@ export function makeInterior(scene) {
     for (const lift of elevator) {
       const nearby = Math.abs(lift.x - x) < 1.28 && d > 7.71 && d < 12.38;
       if (!ride && nearby) {
+        lift.display.material.map = readout(floorAt(y));
         lift.at = floorAt(y);
         lift.car.position.y = lift.at * level;
       }
       lift.open = T.MathUtils.damp(lift.open, nearby && !ride ? 1 : 0, 10, dt);
+      lift.display.visible = lift.open < 0.04;
+      if (lift === ride)
+        lift.display.material.map = readout(
+          Math.round(lift.car.position.y / level),
+          lift.to > lift.at ? "↑" : "↓",
+        );
       for (const { sliding, side } of lift.innerDoors)
         sliding.position.x = side * (0.48 + lift.open * 0.973);
       for (const { door, side, i } of lift.panels)
@@ -1237,6 +1269,19 @@ export function makeInterior(scene) {
     "#include <colorspace_fragment>",
     "#include <colorspace_fragment>\n gl_FragColor.a=.15;",
   );
+  // The polished tile reflection is subtle. Reuse it for stationary views
+  // except when people move through it, without lag when looking around.
+  const reflect = mirror.onBeforeRender;
+  const reflectedFrom = new T.Matrix4();
+  let reflectedAt = -Infinity;
+  mirror.onBeforeRender = function (renderer, scene, camera, ...args) {
+    const now = performance.now();
+    if (now - reflectedAt < 85 && reflectedFrom.equals(camera.matrixWorld))
+      return;
+    reflectedFrom.copy(camera.matrixWorld);
+    reflectedAt = now;
+    reflect.call(this, renderer, scene, camera, ...args);
+  };
   building.add(mirror);
 
   for (const { geo, mat, items, zone } of batches.values()) {
@@ -1294,7 +1339,24 @@ export function makeInterior(scene) {
     );
   }
   let opened = 0;
-  function update(dt, pos, quality, floorY) {
+  // Only the open doorways expose adjacent rooms. The walls, trim and
+  // the ceiling stay in the common shell so they can never disappear.
+  function opening(x, d, w, l, i = 0) {
+    return new T.Box3(
+      new T.Vector3(x - 7 - w / 2, base + i * level - 0.1, -128 - d - l / 2),
+      new T.Vector3(x - 7 + w / 2, base + i * level + 3.13, -128 - d + l / 2),
+    );
+  }
+  const entrance = opening(0, 0, 7.98, 0.42);
+  const portal = {
+    cafe: opening(-7.5, 5, 0.47, 3.26),
+    lab: opening(7.5, 5, 0.47, 3.26),
+    lounge: opening(-7.5, 5, 0.47, 3.26, 1),
+    classroom: opening(7.5, 5, 0.47, 3.26, 1),
+    study6: opening(6.61, 4.33, 0.57, 3.72, 6),
+    study7: opening(6.61, 4.33, 0.57, 3.72, 7),
+  };
+  function update(dt, pos, quality, floorY, camera, frustum) {
     const x = pos.x + 7,
       d = -pos.z - 128,
       floor = floorAt(floorY);
@@ -1303,12 +1365,19 @@ export function makeInterior(scene) {
     backing.visible = d < 0 && backing.material.opacity > 0.001;
     building.visible =
       (distance < 16 || d >= 0) && d <= 18.2 && Math.abs(x) < 26;
-    entry.visible =
-      (!building.visible || (floor === 0 && Math.abs(x) < 9)) && !ride;
+    const cx = camera.position.x + 7;
+    const outside =
+      d < 0 ||
+      camera.position.z > -128.2 ||
+      (floor <= 1 &&
+        frustum.intersectsBox(entrance) &&
+        (Math.abs(cx) < 7.55 ||
+          frustum.intersectsBox(cx < 0 ? portal.cafe : portal.lab)));
+    entry.visible = outside && !ride;
     if (!building.visible) {
       opened = 0;
       doors.forEach((m, i) => (m.position.x = (i ? 1 : -1) * 0.81));
-      return;
+      return true;
     }
     opened = T.MathUtils.damp(
       opened,
@@ -1323,7 +1392,7 @@ export function makeInterior(scene) {
       d > 0.01 &&
       d < 9.61 &&
       Math.abs(x) < 7.55 &&
-      quality === 2 &&
+      quality >= 2 &&
       !floor &&
       !ride;
     const teaching = floor < 4;
@@ -1333,21 +1402,34 @@ export function makeInterior(scene) {
         : lift.at === floor && lift.open > 0.001;
     const visible = {
       atrium: teaching,
-      lab: d > -0.4 && floor === 0 && x > -3.8,
-      classroom: floor === 1 && x > -3.8,
-      cafe: d > -0.4 && floor === 0 && x < 3.8,
-      lounge: floor === 1 && x < 3.8,
+      lab:
+        teaching &&
+        ((cx > 7.15 && floor === 0) || frustum.intersectsBox(portal.lab)),
+      classroom:
+        teaching &&
+        ((cx > 7.15 && floor === 1) || frustum.intersectsBox(portal.classroom)),
+      cafe:
+        teaching &&
+        ((cx < -7.15 && floor === 0) || frustum.intersectsBox(portal.cafe)),
+      lounge:
+        teaching &&
+        ((cx < -7.15 && floor === 1) || frustum.intersectsBox(portal.lounge)),
       exam: floor === 4,
       lift4: floor === 4,
       library: floor >= 6,
       reading: floor >= 6,
-      study6: floor === 6 && x > -4,
-      study7: floor === 7 && x > -4,
+      study6:
+        floor === 6 && (cx > 6.19 || frustum.intersectsBox(portal.study6)),
+      study7:
+        floor === 7 && (cx > 6.19 || frustum.intersectsBox(portal.study7)),
       lift6: floor === 6,
       lift7: floor === 7,
     };
-    for (const [key, section] of zones) section.visible = !!visible[key];
+    const closed = ride && ride.open < 0.003;
+    for (const [key, section] of zones)
+      section.visible = !!visible[key] && !closed;
     for (const m of monitors) m.visible = activeScreens;
+    return outside && !closed;
   }
   function interact(x, d, y) {
     if (ride) return null;

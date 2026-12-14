@@ -68,12 +68,22 @@ export function createFinish(renderer, camera) {
    }`,
     }),
   );
-  return function draw(scene, enabled) {
+  return function draw(scene, enabled, mode) {
     if (!enabled) {
       renderer.render(scene, camera);
       return;
     }
     renderer.getDrawingBufferSize(size);
+    // Supersampled pixels provide their own edge coverage when downscaled.
+    const samples =
+      (mode === 3 && renderer.getPixelRatio() >= 1.5) ||
+      size.x * size.y > 5200000
+        ? 0
+        : Math.min(mode === 0 ? 2 : 4, renderer.capabilities.maxSamples);
+    if (target.samples !== samples) {
+      target.dispose();
+      target.samples = samples;
+    }
     target.setSize(size.x, size.y);
     uniforms.pixel.value.set(1 / size.x, 1 / size.y);
     uniforms.focal.value = camera.projectionMatrix.elements[5] * size.y * 0.5;

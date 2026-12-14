@@ -309,7 +309,18 @@ export function makeAdmin(scene) {
       "#fffdec",
       turn,
     );
-    doors.push({ u, d, span, g, leaves, open: 0 });
+    const shade = new T.Mesh(
+      new T.PlaneGeometry(span + 0.074, 3.02),
+      new T.MeshBasicMaterial({
+        color: 0x28393f,
+        transparent: true,
+        depthWrite: false,
+        side: T.DoubleSide,
+      }),
+    );
+    shade.position.set(u, 1.514, -d + (d < 0 ? -0.105 : 0.105));
+    group.add(shade);
+    doors.push({ u, d, span, g, leaves, shade, open: 0 });
   }
   const ready = Promise.all([
     theatre.build(),
@@ -320,14 +331,17 @@ export function makeAdmin(scene) {
     const u = pos.z - axis,
       d = pos.x - west;
     const inside = inAdmin(pos.x, pos.z);
-    group.visible = inside || (Math.abs(u) < 33 && d > -56 && d < 114);
-    if (!group.visible) return;
-    hall.visible = d < 30.01 && (inside || d < 0.05);
-    wing.visible = inside || d >= length || d > -5;
-    entry.visible = d < 6 || d > 61;
+    // Behind distant glazing an opaque backing replaces the interior.
+    const front = d <= 0 && d > -13 && Math.abs(u) < 15;
+    const back = d >= length && d < length + 13 && Math.abs(u) < 12;
+    hall.visible = (inside && d < 30.01) || front;
+    wing.visible = inside || front || back;
+    entry.visible = !inside || d < 6 || d > 61;
     for (const door of doors) {
       const dist = Math.hypot(door.d - d, door.u - u);
-      door.g.visible = dist < 26;
+      door.shade.visible = !inside && dist > 6;
+      door.shade.material.opacity = T.MathUtils.smoothstep(dist, 6, 12);
+      door.g.visible = dist < 35;
       if (!door.g.visible) continue;
       door.open = T.MathUtils.damp(door.open, dist < 3.08 ? 1 : 0, 12, dt);
       for (const { leaf, s } of door.leaves)

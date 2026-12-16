@@ -1,11 +1,9 @@
+import { DefaultLoadingManager } from "three";
 import { base as BASE, level as LEVEL, floorAt } from "./floors";
 import { gate as entranceGate, groundHeight } from "./layout";
 import { stations } from "./exam";
 
-// Spatial game audio, synthesised in the browser when sound is first enabled.
-// No audio files ship with the game. Footsteps are rendered as banks of random
-// variations per surface, rooms get their own convolution reverbs, and the
-// outdoors is occluded through the building shell when you walk inside.
+// Recordings and procedural effects share the same room and occlusion buses.
 const TAU = Math.PI * 2;
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
@@ -176,6 +174,24 @@ const SURFACES = {
     gain: 0.45,
   },
 };
+// Recorded footsteps in art/audio/steps.mp3, built from congusbongus's
+// "Footsteps on different surfaces" pack. Each surface has five walk, five run
+// and two landing takes in fixed slots, then rubber-sole squeaks. The recipes
+// above only play if the file fails to load.
+const STEP_SLOT = 0.3,
+  STEP_ORDER = ["paving", "stone", "grass", "tile", "carpet", "stair", "metal"],
+  STEP_TAKES = { walk: [0, 5], run: [5, 5], land: [10, 2] },
+  STEP_SQUEAKS = [STEP_ORDER.length * 12, 3];
+// Level per surface, and the low-pass that softens NPCs' lighter shoes.
+const STEP_MIX = {
+  paving: { gain: 0.5, npc: 3600 },
+  stone: { gain: 0.47, npc: 4200 },
+  grass: { gain: 0.42, npc: 5000 },
+  tile: { gain: 0.44, npc: 4200 },
+  carpet: { gain: 0.36, npc: 1800 },
+  stair: { gain: 0.5, npc: 3800 },
+  metal: { gain: 0.42, npc: 3400 },
+};
 function renderStep(sr, p, heavy) {
   const out = new Float32Array(Math.floor(sr * 0.4)),
     k = heavy ? 1.4 : 1;
@@ -255,39 +271,59 @@ function renderSqueak(sr) {
     0.8,
   );
 }
-// Clothing brushing between steps: a few soft swells of band-limited noise.
-function renderCloth(sr, len = 0.28) {
-  const bp = filter("bp", rnd(1400, 2400), 0.5, sr),
-    hp = filter("hp", 500, 0.7, sr);
-  const bumps = [...Array(3)].map(() => [
-    rnd(0, len * 0.7),
-    rnd(0.02, 0.07),
-    rnd(0.4, 1),
+// Clothing brushing between steps: soft swells of fabric swish with random
+// crackle grains where folds rub, denser where the swish is loudest.
+function renderCloth(sr, len = 0.28, grains = 110) {
+  const body = filter("bp", rnd(800, 1500), 0.6, sr),
+    fizz = filter("bp", rnd(2800, 4800), 0.9, sr),
+    hp = filter("hp", 380, 0.7, sr),
+    decay = Math.exp(-1 / (sr * rnd(0.002, 0.005)));
+  const swells = [...Array(2 + Math.floor(Math.random() * 3))].map(() => [
+    rnd(0.12, 0.75) * len,
+    rnd(0.02, 0.08) * (len / 0.28),
+    rnd(0.35, 1),
   ]);
+  let grain = 0;
   return normalise(
     render(sr, len, (t) => {
       let env = 0;
-      for (const [c, w, a] of bumps) env += a * Math.exp(-(((t - c) / w) ** 2));
-      return hp(bp(white())) * env;
+      for (const [c, w, a] of swells)
+        env += a * Math.exp(-(((t - c) / w) ** 2));
+      if (Math.random() < (grains * env) / sr) grain = rnd(0.4, 1);
+      grain *= decay;
+      const x = white();
+      return hp(body(x) * env * 0.7 + fizz(x) * grain * (0.3 + env));
     }),
   );
 }
-// Voiced breath through two formants.
-function renderBreath(sr, inhale) {
-  const len = inhale ? rnd(0.42, 0.6) : rnd(0.3, 0.45);
-  const a = filter("bp", inhale ? 1500 : 1100, inhale ? 2.2 : 1.6, sr),
-    b = filter("bp", inhale ? 2900 : 2300, 2.5, sr),
-    c = filter("hp", 350, 0.7, sr);
+// Unvoiced breath: two randomised mouth formants, a little throat rasp and
+// air hiss. Harder breaths are shorter, brighter and rougher.
+function renderBreath(sr, inhale, effort = 0.5) {
+  const len =
+    (inhale ? rnd(0.34, 0.52) : rnd(0.26, 0.42)) * (1.15 - effort * 0.35);
+  const f1 = inhale ? rnd(1100, 1600) : rnd(650, 1100),
+    a = filter("bp", f1, rnd(1.4, 2.2), sr),
+    b = filter("bp", f1 * rnd(1.9, 2.5), rnd(2, 3), sr),
+    hiss = filter("hp", inhale ? 3800 : 2600, 0.7, sr),
+    hp = filter("hp", 220, 0.7, sr),
+    mouth = filter("lp", 4500 + effort * 3000, 0.7, sr),
+    rasp = filter("lp", 35, 0.7, sr),
+    tilt = rnd(1.1, 1.8);
   return normalise(
     render(sr, len, (t) => {
       const u = t / len;
       const env = inhale
-        ? Math.sin(Math.PI * u) ** 1.4
-        : u < 0.12
-          ? u / 0.12
-          : (1 - u) ** 1.6;
-      const x = white();
-      return c(a(x) + 0.6 * b(x)) * env;
+        ? Math.sin(Math.PI * u ** 0.85) ** 1.3
+        : u < 0.07
+          ? u / 0.07
+          : (1 - u) ** tilt;
+      const x = white(),
+        rough = 1 + clamp(rasp(white()) * 9 * (0.3 + effort), -0.7, 0.7);
+      return (
+        hp(mouth(a(x) + 0.55 * b(x) + (0.25 + effort * 0.2) * hiss(x))) *
+        env *
+        rough
+      );
     }),
   );
 }
@@ -436,13 +472,14 @@ function noiseBuffer(ctx, kind, seconds = 6) {
   return buf;
 }
 
-// Places the outdoor walla and indoor chatter come from.
+// Groups of students along the main walk, from the entrance out across the plaza.
 const OUTDOOR_TALK = [
   [-4, 1.5, -104],
   [6, 1.5, -108.5],
   [-9, 1.5, -31],
   [3, 1.5, 14],
 ].map(([x, y, z]) => [x, y + groundHeight(x, z), z]);
+// Indoor chatter on the ground floor and the first-floor gallery.
 const INDOOR_TALK = [
   world(-4.85, 6.73, 0, 1.55),
   world(-13.8, 8, 0, 1.4),
@@ -452,15 +489,6 @@ const LAB = world(15.5, 9, 0, 1);
 const CLASSROOM_PROJECTOR = world(19, 9, 1, 2.6);
 const CLOCK = world(-22.5, 9, 7, 2.7);
 const ENTRANCE = world(0, 0, 0, 1.4);
-const VOWELS = [
-  [730, 1090],
-  [530, 1840],
-  [270, 2290],
-  [570, 840],
-  [300, 870],
-  [660, 1720],
-  [490, 1350],
-];
 
 export function createAudio() {
   let ctx = null,
@@ -474,10 +502,8 @@ export function createAudio() {
     buffers = {},
     beds = {};
   const listener = { x: 0, y: 0, z: 0 };
-  let talkers = [];
   let lastStep = {},
     side = 1,
-    clock = 0,
     stamina = 0,
     nextBreath = 0,
     inhale = true;
@@ -503,9 +529,24 @@ export function createAudio() {
   const walkers = new Map();
   let env = "outdoor";
 
+  async function loadRecording(name) {
+    const url = DefaultLoadingManager.resolveURL("/art/audio/" + name);
+    const response = await fetch(url);
+    if (!response.ok) throw new Error("Could not load " + name);
+    return ctx.decodeAudioData(await response.arrayBuffer());
+  }
+
+  let impacts,
+    lastImpact = -1;
   // ------------------------------------------------------------- set up graph
   function init() {
     ctx = new AudioContext({ latencyHint: "interactive" });
+    loadRecording("impacts.mp3")
+      .then((audio) => (impacts = audio))
+      .catch((error) => console.warn("Using fallback impact sound", error));
+    loadRecording("steps.mp3")
+      .then((audio) => (steps = audio))
+      .catch((error) => console.warn("Using synthesised footsteps", error));
     const sr = ctx.sampleRate;
     master = new GainNode(ctx, { gain: 0 });
     muffle = new BiquadFilterNode(ctx, {
@@ -640,10 +681,10 @@ export function createAudio() {
         jobs.push(() => buffers[key].push(toBuffer(fn(i))));
     };
     many("squeak", 4, () => renderSqueak(sr));
-    many("cloth", 6, () => renderCloth(sr));
-    many("whoosh", 3, () => renderCloth(sr, 0.4));
-    many("inhale", 3, () => renderBreath(sr, true));
-    many("exhale", 3, () => renderBreath(sr, false));
+    many("cloth", 8, () => renderCloth(sr));
+    many("whoosh", 3, () => renderCloth(sr, 0.45, 60));
+    many("inhale", 5, (i) => renderBreath(sr, true, i / 4));
+    many("exhale", 5, (i) => renderBreath(sr, false, i / 4));
     many("key", 6, () => renderKey(sr, false));
     many("space", 2, () => renderKey(sr, true));
     many("page", 4, () => renderPage(sr));
@@ -826,50 +867,61 @@ export function createAudio() {
   }
 
   // ---------------------------------------------------------- ambience beds
+  // Starts a recorded loop at a random offset and fades it in once decoded.
+  function recording(name, connect) {
+    loadRecording(name)
+      .then((buffer) => buffer && connect(buffer))
+      .catch((error) => console.warn("Ambience unavailable: " + name, error));
+  }
+  function bedLoop(buffer, dest, gain, rate = 1) {
+    const g = loop(buffer, dest, 0, rate);
+    g.gain.setTargetAtTime(gain, now(), 1.2);
+    return g;
+  }
   function buildBeds() {
     // Wind through the plaza, with a low buffet and leaf rustle that rise in gusts.
     beds.windBand = bandpass(450, 0.7);
     beds.wind = gainNode(0.0);
-    loop(buffers.pink, beds.windBand, 0.55);
+    loop(buffers.pink, beds.windBand, 0.5);
     chain(beds.windBand, beds.wind, outdoorBus);
     beds.buffet = gainNode(0);
-    loop(buffers.brown, chain(lowpass(110), beds.buffet, outdoorBus), 0.6);
+    loop(buffers.brown, chain(lowpass(110), beds.buffet, outdoorBus), 0.5);
     beds.leaves = gainNode(0);
     beds.leafLevel = 0.02;
     loop(
       buffers.white,
       chain(highpass(1800), bandpass(5200, 0.6), beds.leaves, outdoorBus),
-      0.5,
+      0.4,
     );
     // Distant city: road rumble beyond the gate and a broad tyre hiss.
-    beds.traffic = gainNode(0.03);
-    loop(buffers.brown, chain(lowpass(260), beds.traffic, outdoorBus), 0.9);
-    beds.hiss = gainNode(0.006);
-    loop(buffers.pink, chain(bandpass(750, 0.45), beds.hiss, outdoorBus), 0.8);
+    beds.traffic = gainNode(0.02);
+    loop(buffers.brown, chain(lowpass(240), beds.traffic, outdoorBus), 0.8);
+    beds.hiss = gainNode(0.004);
+    loop(buffers.pink, chain(bandpass(750, 0.45), beds.hiss, outdoorBus), 0.7);
 
     // Building room tone: air handling, low rumble and faint 50 Hz mains hum.
-    loop(buffers.brown, chain(lowpass(150), indoorBus), 0.09);
-    loop(buffers.pink, chain(bandpass(380, 0.6), indoorBus), 0.022);
+    loop(buffers.brown, chain(lowpass(140), indoorBus), 0.06);
+    loop(buffers.pink, chain(bandpass(380, 0.6), indoorBus), 0.016);
     for (const [f, g] of [
-      [100, 0.0018],
-      [200, 0.0009],
-      [300, 0.0004],
+      [100, 0.0011],
+      [200, 0.0005],
+      [300, 0.0002],
     ]) {
       const o = new OscillatorNode(ctx, { frequency: f });
       o.connect(gainNode(g)).connect(indoorBus);
       o.start();
     }
-    // Lab computers: fan noise and blade tones.
+    // Lab computers: fan noise and soft blade tones.
     beds.lab = gainNode(0);
     const lab = spot(LAB, indoorBus, { ref: 4, hrtf: false, air: false });
     beds.lab.connect(lab);
     beds.labPosition = lab;
-    loop(buffers.pink, chain(bandpass(1150, 1.6), beds.lab), 0.1);
-    loop(buffers.white, chain(highpass(6000), beds.lab), 0.008);
+    loop(buffers.pink, chain(bandpass(1150, 1.6), beds.lab), 0.075);
+    loop(buffers.white, chain(highpass(6000), beds.lab), 0.005);
     for (const [f, g] of [
-      [147, 0.012],
-      [294, 0.005],
-      [441, 0.002],
+      [147, 0.006],
+      [294, 0.0025],
+      [441, 0.001],
     ]) {
       const o = new OscillatorNode(ctx, {
         type: "triangle",
@@ -887,72 +939,41 @@ export function createAudio() {
         air: false,
       }),
     );
-    loop(buffers.pink, chain(bandpass(680, 1.2), beds.projector), 0.12);
+    loop(buffers.pink, chain(bandpass(680, 1.2), beds.projector), 0.09);
     const whine = new OscillatorNode(ctx, { frequency: 233 });
-    whine.connect(gainNode(0.004)).connect(beds.projector);
+    whine.connect(gainNode(0.0025)).connect(beds.projector);
     whine.start();
 
-    // Murmured conversation. Voices are kept low and deep in the reverb so they
-    // read as walla rather than words.
-    beds.talkIn = gainNode(0.9);
+    // Recorded birdsong: a wide canopy bed with the traffic rumble and wind
+    // filtered out, plus short excerpts placed in nearby trees.
+    beds.birds = gainNode(1);
+    const canopy = highpass(420);
+    chain(canopy, lowpass(9500, 0.5), beds.birds, outdoorBus);
+    recording("birds.mp3", (buffer) => {
+      beds.birdBuffer = buffer;
+      bedLoop(buffer, canopy, 0.1);
+    });
+
+    // Recorded crowds keep their words blurred by distance and reverb. Each
+    // gathering point plays the loop from a different place so it never phases.
+    beds.talkIn = gainNode(0);
     beds.talkIn.connect(indoorBus);
-    talkers = [
-      ...INDOOR_TALK.map((p, i) =>
-        talker(
-          spot(p, beds.talkIn, {
-            ref: 2.5,
-            roll: 1.2,
-            hrtf: false,
-            air: false,
-          }),
-          [118, 205, 132][i],
-        ),
-      ),
-      ...OUTDOOR_TALK.map((p, i) =>
-        talker(
-          spot(p, outdoorBus, { ref: 2.5, roll: 1.4, hrtf: false, air: false }),
-          [126, 210, 108, 190][i],
-        ),
-      ),
-    ];
-  }
-  function talker(dest, pitch) {
-    const src = new OscillatorNode(ctx, { type: "sawtooth", frequency: pitch });
-    const f1 = bandpass(600, 5),
-      f2 = bandpass(1500, 7),
-      amp = gainNode(0),
-      out = lowpass(2100);
-    src.connect(f1).connect(amp);
-    src.connect(f2).connect(gainNode(0.5)).connect(amp);
-    amp.connect(out).connect(dest);
-    src.start();
-    let next = 0;
-    return (time, level) => {
-      if (time < next - 0.4) return;
-      let t = Math.max(time, next);
-      if (level <= 0.001) {
-        next = t + 1;
-        return;
-      }
-      const syllables = Math.floor(rnd(3, 14)),
-        base = pitch * rnd(0.92, 1.08);
-      for (let i = 0; i < syllables; i++) {
-        const [a, b] = pick(VOWELS),
-          d = rnd(0.09, 0.24);
-        f1.frequency.setTargetAtTime(a, t, 0.025);
-        f2.frequency.setTargetAtTime(b, t, 0.03);
-        src.frequency.setTargetAtTime(
-          base * (1.12 - (0.25 * i) / syllables) * rnd(0.95, 1.06),
-          t,
-          0.05,
-        );
-        amp.gain.setTargetAtTime(level * rnd(0.5, 1), t, 0.02);
-        amp.gain.setTargetAtTime(level * rnd(0.04, 0.18), t + d * 0.72, 0.025);
-        t += d + (Math.random() < 0.12 ? rnd(0.08, 0.2) : 0);
-      }
-      amp.gain.setTargetAtTime(0, t, 0.05);
-      next = t + rnd(0.4, 3.5);
-    };
+    beds.talkOut = gainNode(0);
+    chain(beds.talkOut, highpass(160), lowpass(3800, 0.5), outdoorBus);
+    const crowd = (name, points, dest, gain, ref) =>
+      recording(name, (buffer) => {
+        for (const p of points)
+          bedLoop(
+            buffer,
+            spot(p, dest, { ref, roll: 1.1, hrtf: false, air: false }),
+            gain,
+            rnd(0.97, 1.03),
+          );
+      });
+    crowd("crowd-plaza.mp3", OUTDOOR_TALK, beds.talkOut, 0.11, 5);
+    beds.hallTone = lowpass(2600, 0.5);
+    beds.hallTone.connect(beds.talkIn);
+    crowd("crowd-hall.mp3", INDOOR_TALK, beds.hallTone, 0.1, 4);
   }
 
   // ------------------------------------------------------------------ birds
@@ -965,157 +986,27 @@ export function createAudio() {
       { ref: 3 },
     );
   }
-  const species = {
-    sparrow(out, t) {
-      const n = Math.floor(rnd(2, 6)),
-        f0 = rnd(3000, 3900);
-      for (let i = 0; i < n; i++) {
-        const d = rnd(0.05, 0.09),
-          f = f0 * rnd(0.95, 1.05);
-        note(
-          out,
-          t,
-          d,
-          (u) => f * (1 + 0.35 * Math.sin(Math.PI * u) - 0.15 * u),
-          rnd(0.25, 0.4),
-          { harm: 0.08 },
-        );
-        t += d + rnd(0.09, 0.2);
-      }
-    },
-    bulbul(out, t) {
-      const n = Math.floor(rnd(3, 6));
-      for (let rep = 0; rep < (Math.random() < 0.4 ? 2 : 1); rep++) {
-        let tt = t;
-        for (let i = 0; i < n; i++) {
-          const a = rnd(1400, 2700),
-            b = a + rnd(-700, 600),
-            d = rnd(0.08, 0.2);
-          note(
-            out,
-            tt,
-            d,
-            (u) => a + (b - a) * u * u * (3 - 2 * u),
-            rnd(0.25, 0.45),
-            { harm: 0.22 },
-          );
-          tt += d + rnd(0.02, 0.06);
-        }
-        t = tt + rnd(0.5, 0.9);
-      }
-    },
-    myna(out, t) {
-      const n = Math.floor(rnd(4, 9));
-      for (let i = 0; i < n; i++) {
-        const kind = pick(["whistle", "gurgle", "croak", "click", "whistle"]);
-        let d = 0.1;
-        if (kind === "whistle") {
-          const f = rnd(2100, 2900);
-          d = rnd(0.12, 0.22);
-          note(out, t, d, (u) => f * (1 + 0.04 * Math.sin(u * 20)), 0.3, {
-            harm: 0.1,
-          });
-        } else if (kind === "gurgle") {
-          d = rnd(0.15, 0.25);
-          note(out, t, d, rnd(1200, 1800), 0.25, {
-            fm: rnd(250, 400),
-            fmRate: rnd(25, 40),
-          });
-        } else if (kind === "croak") {
-          d = rnd(0.08, 0.14);
-          const f = rnd(600, 900);
-          const lp = lowpass(1800, 2);
-          lp.connect(out);
-          note(lp, t, d, (u) => f * (1 - 0.2 * u), 0.15, {
-            type: "sawtooth",
-            harm: 0,
-          });
-        } else {
-          d = 0.03;
-          noiseBurst(chain(highpass(3500), out), t, d, {
-            gain: 0.15,
-            attack: 0.001,
-          });
-        }
-        t += d + rnd(0.04, 0.16);
-      }
-    },
-    koel(out, t) {
-      // The rising "ku-oo" of the Asian koel, climbing with each repeat.
-      const n = Math.floor(rnd(3, 7)),
-        f0 = rnd(620, 700);
-      for (let i = 0; i < n; i++) {
-        const k = 1 + i * 0.035;
-        note(out, t, 0.13, f0 * k, 0.5, { harm: 0.05, shape: 0.4 });
-        note(out, t + 0.18, 0.38, (u) => f0 * k * (1.18 + 0.32 * u), 0.55, {
-          harm: 0.05,
-          shape: 0.5,
-        });
-        t += rnd(0.75, 0.9);
-      }
-    },
-    crow(out, t) {
-      const n = Math.floor(rnd(2, 5)),
-        f0 = rnd(470, 620);
-      const formant = bandpass(1150, 2.5),
-        formant2 = bandpass(2300, 3);
-      formant.connect(out);
-      formant2.connect(gainNode(0.7)).connect(out);
-      const mix = gainNode(1);
-      mix.connect(formant);
-      mix.connect(formant2);
-      for (let i = 0; i < n; i++) {
-        const d = rnd(0.26, 0.38);
-        note(mix, t, d, (u) => f0 * (1.05 - 0.25 * u), 1.2, {
-          type: "sawtooth",
-          harm: 0,
-          fm: 40,
-          fmRate: 70,
-          shape: 0.3,
-        });
-        t += d + rnd(0.3, 0.55);
-      }
-    },
-    pigeon(out, t) {
-      const f = rnd(300, 360),
-        soft = lowpass(900);
-      soft.connect(out);
-      for (const [d, a, b] of [
-        [0.22, 1, 0.95],
-        [0.42, 1.25, 1.1],
-        [0.3, 0.95, 0.85],
-      ]) {
-        note(soft, t, d, (u) => f * (a + (b - a) * u), 0.35, {
-          harm: 0.1,
-          fm: 6,
-          fmRate: 9,
-          shape: 1.2,
-        });
-        t += d + 0.05;
-      }
-    },
-  };
-  function birdsong() {
-    const roll = Math.random();
-    const [name, near, far, gain] =
-      roll < 0.3
-        ? ["sparrow", 5, 18, 0.5]
-        : roll < 0.52
-          ? ["myna", 7, 26, 0.45]
-          : roll < 0.72
-            ? ["bulbul", 9, 28, 0.4]
-            : roll < 0.84
-              ? ["crow", 18, 50, 0.55]
-              : roll < 0.93
-                ? ["pigeon", 8, 22, 0.35]
-                : ["koel", 30, 65, 0.6];
-    const out = gainNode(gain);
-    out.connect(birdSpot(near, far));
-    const t = now() + 0.05;
-    species[name](out, t);
-    // Birds often answer themselves a moment later from the same branch.
-    if (Math.random() < 0.35) species[name](out, t + rnd(2.5, 5));
-    setTimeout(() => out.disconnect(), 12000);
+  // A few seconds of the recording, thinned to the calls, from one tree.
+  function birdsong(inside) {
+    const buffer = beds.birdBuffer;
+    if (!buffer) return;
+    const t = now() + 0.05,
+      dur = rnd(2.5, 5.5),
+      g = new GainNode(ctx, { gain: 0 }),
+      level = inside ? 0.06 : rnd(0.08, 0.16);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(level, t + 0.6);
+    g.gain.setValueAtTime(level, t + dur - 0.8);
+    g.gain.linearRampToValueAtTime(0, t + dur);
+    const out = birdSpot(6, 30);
+    chain(g, highpass(1600, 0.6), out);
+    const s = new AudioBufferSourceNode(ctx, {
+      buffer,
+      playbackRate: rnd(0.97, 1.03),
+    });
+    s.connect(g);
+    s.start(t, rnd(0, buffer.duration - dur - 0.5), dur + 0.05);
+    s.onended = () => (g.disconnect(), out.disconnect());
   }
 
   // -------------------------------------------------------- distant traffic
@@ -1154,8 +1045,8 @@ export function createAudio() {
     }
     const bus = new GainNode(ctx, { gain: 0 });
     bus.gain.setValueAtTime(0, t);
-    bus.gain.linearRampToValueAtTime(bike ? 0.55 : 0.45, t + 2);
-    bus.gain.setValueAtTime(bike ? 0.55 : 0.45, t + dur - 2);
+    bus.gain.linearRampToValueAtTime(bike ? 0.4 : 0.32, t + 2);
+    bus.gain.setValueAtTime(bike ? 0.4 : 0.32, t + dur - 2);
     bus.gain.linearRampToValueAtTime(0, t + dur);
     const tone = lowpass(1000, 0.6);
     tone.frequency.setValueCurveAtTime(air, t, dur);
@@ -1192,7 +1083,7 @@ export function createAudio() {
     engine.stop(t + dur);
     tyres.start(t, rnd(0, 5));
     tyres.stop(t + dur);
-    if (Math.random() < 0.14) {
+    if (Math.random() < 0.08) {
       const h = t + dur * rnd(0.3, 0.7),
         horn = lowpass(2200, 1);
       horn.connect(gainNode(0.12)).connect(bus);
@@ -1364,6 +1255,8 @@ export function createAudio() {
   }
 
   // ---------------------------------------------------------------- foley
+  let steps;
+  const lastTake = {};
   function stepBuffer(surface, heavy) {
     const list = banks[surface][heavy ? "heavy" : "walk"];
     let i = Math.floor(Math.random() * list.length);
@@ -1371,67 +1264,168 @@ export function createAudio() {
     lastStep[surface] = i;
     return list[i];
   }
-  function playerStep(surface, speed, turning, landing = 0) {
-    if (!ready()) return;
-    const heavy = landing > 0 || speed > 3.6,
-      t = now();
-    side = -side;
-    const pan = new StereoPannerNode(ctx, { pan: side * 0.08 });
-    pan.connect(foley);
-    const s = SURFACES[surface];
-    const level =
-      s.gain *
-      (landing
-        ? clamp(0.8 + landing * 0.08, 0.8, 1.5)
-        : heavy
-          ? 1
-          : clamp(0.55 + speed * 0.12, 0.6, 0.9));
-    play(stepBuffer(surface, heavy), pan, {
-      gain: level,
-      rate: rnd(0.93, 1.07),
-    });
-    if (landing)
-      play(stepBuffer(surface, true), pan, {
-        gain: level * 0.8,
-        rate: rnd(0.9, 1.05),
-        at: t + rnd(0.02, 0.04),
+  // A take from a group of sprite slots, never the same one twice running.
+  function stepTake(key, first, count) {
+    let i = Math.floor(Math.random() * count);
+    if (i === lastTake[key]) i = (i + 1) % count;
+    lastTake[key] = i;
+    return first + i;
+  }
+  // Play one sprite slot through a random tilt so no two steps sound alike.
+  function slot(
+    index,
+    dest,
+    { gain = 1, rate = 1, at = now(), tone = 0, lp = 0 },
+  ) {
+    const source = new AudioBufferSourceNode(ctx, {
+        buffer: steps,
+        playbackRate: rate,
+      }),
+      shelf = new BiquadFilterNode(ctx, {
+        type: "highshelf",
+        frequency: 3200,
+        gain: tone + rnd(-2.5, 1.5),
+      }),
+      nodes = [source, gainNode(gain), shelf];
+    if (lp) nodes.push(lowpass(lp, 0.5));
+    chain(...nodes, dest);
+    source.start(at, index * STEP_SLOT, STEP_SLOT - 0.01);
+    source.onended = () => nodes.forEach((node) => node.disconnect());
+  }
+  // One footfall: walk, run or land. Falls back to the synthesised banks.
+  function footfall(surface, gait, dest, options = {}) {
+    const { gain = 1, rate = 1, at = now() } = options;
+    if (!steps) {
+      play(stepBuffer(surface, gait !== "walk"), dest, {
+        gain: gain * SURFACES[surface].gain,
+        rate,
+        at,
       });
-    play(pick(buffers.cloth), foley, {
-      gain: heavy ? 0.06 : 0.025,
-      rate: rnd(0.85, 1.2),
-      at: t + rnd(0, 0.05),
+      return;
+    }
+    const [first, count] = STEP_TAKES[gait],
+      base = STEP_ORDER.indexOf(surface) * 12 + first;
+    slot(stepTake(surface + gait, base, count), dest, {
+      ...options,
+      gain: gain * STEP_MIX[surface].gain * rnd(0.86, 1.08),
     });
-    if (
-      (surface === "tile" || surface === "stair") &&
-      Math.random() < 0.04 + (turning ? 0.12 : 0) + (heavy ? 0.04 : 0)
-    )
-      play(pick(buffers.squeak), pan, {
+  }
+  function squeak(dest, at) {
+    if (steps)
+      slot(stepTake("squeak", ...STEP_SQUEAKS), dest, {
+        gain: rnd(0.05, 0.11),
+        rate: rnd(0.9, 1.12),
+        at,
+      });
+    else
+      play(pick(buffers.squeak), dest, {
         gain: rnd(0.04, 0.09),
         rate: rnd(0.9, 1.15),
-        at: t + rnd(0.03, 0.06),
+        at,
       });
-    setTimeout(() => pan.disconnect(), 800);
+  }
+  function rustle(gain, at = now(), rate = rnd(0.85, 1.2)) {
+    play(pick(buffers.cloth), foley, { gain: gain * rnd(0.7, 1.2), rate, at });
+  }
+  // A breath matched to how hard the player is working (0 to 1).
+  function breath(inhaling, effort, gain, at = now(), rate = rnd(0.93, 1.06)) {
+    const list = buffers[inhaling ? "inhale" : "exhale"],
+      i = clamp(
+        Math.round(effort * (list.length - 1) + rnd(-1, 1)),
+        0,
+        list.length - 1,
+      );
+    play(list[i], foley, { gain, rate, at });
+  }
+  function stereo(pan) {
+    const node = new StereoPannerNode(ctx, { pan });
+    node.connect(foley);
+    setTimeout(() => node.disconnect(), 1200);
+    return node;
+  }
+  function playerStep(surface, speed, turning) {
+    if (!ready()) return;
+    const run = speed > 3.6,
+      t = now();
+    side = -side;
+    const pan = stereo(side * rnd(0.05, 0.1));
+    footfall(surface, run ? "run" : "walk", pan, {
+      gain: run
+        ? clamp(0.85 + (speed - 3.6) * 0.06, 0.85, 1.05)
+        : clamp(0.5 + speed * 0.12, 0.58, 0.85),
+      rate: run ? rnd(0.95, 1.06) : rnd(0.94, 1.05),
+      tone: run ? 0.5 : -0.5,
+    });
+    // Trousers and jacket brush on every stride, harder when running.
+    rustle(
+      run ? 0.05 : 0.022,
+      t + rnd(0.01, 0.07),
+      run ? rnd(1, 1.3) : rnd(0.85, 1.1),
+    );
+    if (
+      (surface === "tile" || surface === "stair") &&
+      Math.random() < 0.035 + (turning ? 0.14 : 0) + (run ? 0.04 : 0)
+    )
+      squeak(pan, t + rnd(0.03, 0.06));
   }
   function npcStep(x, y, z, surface) {
-    const out = spot([x, y + 0.05, z], dry, { ref: 1.2, roll: 1.3 });
-    play(stepBuffer(surface, false), out, {
-      gain: SURFACES[surface].gain * rnd(0.45, 0.7),
-      rate: rnd(0.9, 1.1),
+    const out = spot([x, y + 0.05, z], dry, { ref: 1.1, roll: 1.4 });
+    footfall(surface, "walk", out, {
+      gain: rnd(0.32, 0.5),
+      rate: rnd(0.92, 1.08),
+      tone: -3,
+      lp: STEP_MIX[surface].npc * rnd(0.8, 1.25),
     });
     setTimeout(() => out.disconnect(), 900);
   }
   function breathe(dt, sprinting, firstPerson) {
-    stamina = clamp(stamina + (sprinting ? dt / 7 : -dt / 9), 0, 1);
+    stamina = clamp(stamina + (sprinting ? dt / 7 : -dt / 10), 0, 1);
     const t = now();
-    if (stamina < 0.3 || t < nextBreath) return;
-    const effort = (stamina - 0.3) / 0.7;
-    play(pick(buffers[inhale ? "inhale" : "exhale"]), foley, {
-      gain: (inhale ? 0.035 : 0.06) * (0.4 + effort) * (firstPerson ? 1 : 0.7),
-      rate: rnd(0.92, 1.06),
-    });
+    if (stamina < 0.25 || t < nextBreath) return;
+    const effort = (stamina - 0.25) / 0.75,
+      level = (0.35 + effort) * (firstPerson ? 1 : 0.65);
+    breath(inhale, effort, (inhale ? 0.03 : 0.05) * level * rnd(0.8, 1.15));
+    // Quicker and less regular as the player tires.
     nextBreath =
-      t + (inhale ? rnd(0.45, 0.6) : rnd(0.25, 0.4)) * (1.6 - effort * 0.7);
+      t +
+      (inhale ? rnd(0.36, 0.5) : rnd(0.22, 0.34)) * (1.6 - effort * 0.65) +
+      (Math.random() < 0.15 ? rnd(0.05, 0.15) : 0);
     inhale = !inhale;
+  }
+  function playerJump(surface) {
+    if (!ready()) return;
+    const t = now(),
+      pan = stereo(side * 0.05);
+    // Push-off: the toe digging in, a pull of fabric and a short effort breath.
+    footfall(surface, "run", pan, {
+      gain: 0.62,
+      rate: rnd(1.02, 1.1),
+      tone: 1.5,
+    });
+    rustle(0.07, t + 0.015, rnd(1.1, 1.35));
+    play(pick(buffers.whoosh), foley, {
+      gain: 0.05,
+      rate: rnd(0.85, 1.05),
+      at: t + 0.04,
+    });
+    breath(false, 0.8, 0.03 + stamina * 0.02, t + 0.02, rnd(1.12, 1.28));
+  }
+  function playerLand(surface, impact) {
+    if (!ready()) return;
+    const t = now(),
+      hard = clamp((impact - 3) / 8, 0, 1);
+    // Both feet arrive a few hundredths apart, the leading one heavier.
+    footfall(surface, "land", stereo(side * 0.08), {
+      gain: 0.75 + hard * 0.55,
+      rate: rnd(0.92, 1.02) - hard * 0.04,
+    });
+    footfall(surface, "run", stereo(-side * 0.08), {
+      gain: 0.4 + hard * 0.25,
+      rate: rnd(0.95, 1.05),
+      at: t + rnd(0.035, 0.08),
+    });
+    rustle(0.05 + hard * 0.05, t + rnd(0, 0.03), rnd(0.9, 1.1));
+    if (hard > 0.4) breath(false, hard, 0.03 * hard, t + 0.05, rnd(0.95, 1.1));
   }
 
   // --------------------------------------------------------------- per frame
@@ -1440,6 +1434,7 @@ export function createAudio() {
   }
   function fadeIn() {
     const t = now();
+    muffle.frequency.setTargetAtTime(paused ? 650 : 20000, t, 0.08);
     master.gain.cancelScheduledValues(t);
     master.gain.setValueAtTime(master.gain.value, t);
     master.gain.setTargetAtTime(paused ? 0.55 : 1, t, 0.5);
@@ -1642,15 +1637,16 @@ export function createAudio() {
       );
       beds.buffet.gain.setTargetAtTime(0.02 + 0.08 * gust * gust, t, 0.4);
       beds.leafLevel = 0.012 + 0.05 * gust;
+      // The canopy swells and settles as birds join in and fall quiet.
+      beds.birds.gain.setTargetAtTime(rnd(0.7, 1.1), t, 2.5);
     }
     beds.leaves.gain.setTargetAtTime(beds.leafLevel * rnd(0.6, 1.4), t, 0.06);
     const gate = 1 - ramp(s.pos.x - entranceGate.x, -4, 91);
-    beds.traffic.gain.setTargetAtTime(0.025 + 0.09 * gate, t, 0.5);
-    beds.hiss.gain.setTargetAtTime(0.004 + 0.012 * gate, t, 0.5);
+    beds.traffic.gain.setTargetAtTime(0.018 + 0.06 * gate, t, 0.5);
+    beds.hiss.gain.setTargetAtTime(0.003 + 0.008 * gate, t, 0.5);
 
-    // Conversations near where people gather.
-    for (let i = 0; i < talkers.length; i++)
-      talkers[i](t, i < INDOOR_TALK.length ? 0.028 : 0.032);
+    // Recorded crowds where people gather; the indoor walla stays downstairs.
+    beds.talkOut.gain.setTargetAtTime(1, t, 0.8);
     beds.talkIn.gain.setTargetAtTime(
       inside ? (floor >= 4 || ld < 0 || s.inLift ? 0 : 1) : 0.6,
       t,
@@ -1660,8 +1656,8 @@ export function createAudio() {
     // Scheduled one-shots.
     timers.bird -= 0.1;
     if (timers.bird <= 0) {
-      timers.bird = inside ? rnd(5, 12) : rnd(1.2, 4.2);
-      birdsong();
+      timers.bird = inside ? rnd(9, 20) : rnd(3, 8);
+      birdsong(inside);
     }
     timers.car -= 0.1;
     if (timers.car <= 0) {
@@ -1769,41 +1765,49 @@ export function createAudio() {
       playerStep(surface, speed, turning);
     },
     land(surface, impact) {
-      playerStep(surface, 0, false, impact);
-      if (ready())
-        note(foley, now(), 0.14, 70, clamp(impact * 0.03, 0.05, 0.3), {
-          harm: 0,
-          shape: 0.25,
-        });
+      playerLand(surface, impact);
     },
-    swing() {
-      if (!ready()) return;
-      play(pick(buffers.whoosh), foley, { gain: 0.18, rate: rnd(1.2, 1.46) });
-    },
-    thump() {
+    swing(kind, side = 1) {
       if (!ready()) return;
       const t = now();
-      note(foley, t, 0.137, rnd(86, 103), 0.29, { harm: 0.072, shape: 0.14 });
-      play(pick(buffers.creak), foley, { gain: 0.09, rate: rnd(1.1, 1.45) });
-      noiseBurst(foley, t, 0.06, { kind: "pink", gain: 0.093, attack: 0.003 });
+      const pan = new StereoPannerNode(ctx, { pan: -side * 0.32 });
+      pan.pan.setValueAtTime(-side * 0.32, t);
+      pan.pan.linearRampToValueAtTime(
+        side * (kind === "hook" ? 0.23 : 0.03),
+        t + 0.14,
+      );
+      const filter = bandpass(kind === "uppercut" ? 460 : 700, 0.72);
+      chain(filter, pan, foley);
+      noiseBurst(filter, t, 0.19, {
+        kind: "pink",
+        gain: kind === "jab" ? 0.24 : 0.38,
+        attack: 0.078,
+        release: 0.105,
+      });
+      play(pick(buffers.cloth), pan, { gain: 0.055, rate: rnd(1.25, 1.48) });
+    },
+    thump(kind, side = 1) {
+      if (!ready()) return;
+      const pan = new StereoPannerNode(ctx, { pan: -side * 0.08 });
+      pan.connect(foley);
+      if (!impacts) {
+        play(pick(buffers.space), pan, { gain: 0.34, rate: 0.46 });
+        return;
+      }
+      // Four takes per weight class, spaced half a second apart.
+      const weight = kind === "jab" ? 0 : kind === "cross" ? 1 : 2;
+      let take = Math.floor(Math.random() * 4);
+      if (take === lastImpact) take = (take + 1) % 4;
+      lastImpact = take;
+      const source = new AudioBufferSourceNode(ctx, {
+        buffer: impacts,
+        playbackRate: rnd(0.96, 1.04) * (kind === "uppercut" ? 0.93 : 1),
+      });
+      source.connect(gainNode(0.55 + 0.09 * weight)).connect(pan);
+      source.start(now(), (weight * 4 + take) * 0.5, 0.49);
     },
     jump(surface) {
-      if (!ready()) return;
-      const t = now();
-      play(stepBuffer(surface, true), foley, {
-        gain: SURFACES[surface].gain * 0.7,
-        rate: rnd(1, 1.1),
-      });
-      play(pick(buffers.whoosh), foley, {
-        gain: 0.09,
-        rate: rnd(0.8, 1),
-        at: t + 0.03,
-      });
-      play(pick(buffers.exhale), foley, {
-        gain: 0.035,
-        rate: rnd(1.15, 1.3),
-        at: t + 0.02,
-      });
+      playerJump(surface);
     },
     // Called with the text an interaction returns.
     action(message) {
@@ -1856,11 +1860,11 @@ export function createAudio() {
       band.connect(pan).connect(dry);
       noiseBurst(band, t, 1.1, {
         kind: "pink",
-        gain: 0.6,
+        gain: 0.23,
         attack: 0.35,
         release: 0.6,
       });
-      note(dry, t, 0.9, (u) => 45 + 20 * u, 0.18, { harm: 0, shape: 1 });
+      note(dry, t, 0.9, (u) => 45 + 20 * u, 0.045, { harm: 0, shape: 1 });
       setTimeout(() => pan.disconnect(), 1600);
     },
     // Muffle the world behind menus, like a pause screen.
@@ -1874,15 +1878,11 @@ export function createAudio() {
         value ? 0.08 : 0.2,
       );
       master.gain.setTargetAtTime(value ? 0.55 : 1, t, 0.15);
-      note(dry, t, 0.05, value ? 520 : 760, 0.05, { harm: 0.2, shape: 0.2 });
-      noiseBurst(chain(bandpass(3000, 1), dry), t, 0.015, {
-        gain: 0.05,
-        attack: 0.001,
-      });
+      play(pick(buffers.space), dry, { gain: 0.08, rate: value ? 0.72 : 0.97 });
     },
     click() {
       if (!ready()) return;
-      note(dry, now(), 0.035, 1400, 0.035, { harm: 0.3, shape: 0.2 });
+      play(pick(buffers.key), dry, { gain: 0.065, rate: rnd(0.84, 0.95) });
     },
   };
 }

@@ -1,8 +1,27 @@
-// Each swing samples the scene at contact and affects at most one nearby actor.
-// Height and occlusion are tested before the nearest candidate is chosen.
-export function contact(people, position, yaw, clear) {
-  const fx = -Math.sin(yaw),
-    fz = -Math.cos(yaw);
+const strikes = [
+  { kind: "jab", side: -1, hit: 0.165, duration: 0.41, reach: 1.11 },
+  { kind: "cross", side: 1, hit: 0.205, duration: 0.49, reach: 1.13 },
+  { kind: "hook", side: -1, hit: 0.218, duration: 0.53, reach: 0.97 },
+  { kind: "uppercut", side: 1, hit: 0.23, duration: 0.54, reach: 0.94 },
+];
+const angle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const clamp = (v, min, max) => Math.max(min, Math.min(v, max));
+
+function elevation(person, position, distance) {
+  const seated = person.role === "seated" || person.role === "audience";
+  const dy = person.root.position.y - position.y - (seated ? 0.34 : 0);
+  return Math.atan2(dy, Math.max(0.65, distance));
+}
+
+// A wide search can guide a pivot, but the actual impact must line up
+// with the player's body and be in reach on the contact frame.
+export function contact(
+  people,
+  position,
+  yaw,
+  clear,
+  { arc = 0.45, reach = 1.2, pitch = 0 } = {},
+) {
   let candidate = null,
     best = Infinity;
   for (const person of people) {
@@ -10,14 +29,13 @@ export function contact(people, position, yaw, clear) {
     if (!root.visible) continue;
     const dx = root.position.x - position.x,
       dz = root.position.z - position.z;
-    const h = root.position.y - position.y;
-    if (Math.abs(h) > 0.73) continue;
-    const forward = fx * dx + fz * dz;
-    const lateral = Math.abs(dx * fz - dz * fx);
     const distance = Math.hypot(dx, dz);
-    if (distance > 1.35 || forward < 0.04 || lateral > 0.29 + forward * 0.37)
-      continue;
-    const score = distance + 0.5 * lateral;
+    if (distance < 0.04 || distance > reach) continue;
+    const diff = Math.abs(angle(Math.atan2(-dx, -dz) - yaw));
+    if (diff > arc || Math.abs(root.position.y - position.y) > 0.73) continue;
+    const vertical = Math.abs(elevation(person, position, distance) - pitch);
+    if (vertical > 0.58) continue;
+    const score = distance + 0.48 * diff + 0.24 * vertical;
     if (score >= best) continue;
     let open = true;
     const probes = Math.ceil(distance / 0.069);
@@ -42,33 +60,99 @@ export function contact(people, position, yaw, clear) {
   return candidate;
 }
 
-export function makePunch(player, people, sound, clear) {
+export function makePunch(player, people, sound, clear, direction) {
   let swing = null,
-    side = 1;
-  function start(yaw) {
-    if (swing) return false;
-    side = -side;
-    swing = { elapsed: 0, side, yaw, contact: false };
-    sound.swing();
+    next = 0,
+    idle = 0;
+  const { position, rotation } = player.root;
+
+  function begin(chained) {
+    const { yaw, pitch, first, directed } = direction();
+    const spec = strikes[next];
+    next = (next + 1) % strikes.length;
+    const target = contact(people, position, yaw, clear, {
+      arc: first ? 0.46 : directed ? 0.85 : Math.PI,
+      reach: spec.reach,
+      pitch: first ? pitch : 0,
+    });
+    swing = {
+      ...spec,
+      target,
+      yaw,
+      pitch,
+      chained,
+      elapsed: 0,
+      queued: false,
+      sounded: false,
+      contact: false,
+    };
+    if (target) aim(target);
+  }
+
+  function aim(person) {
+    const { x, z } = person.root.position;
+    const dx = x - position.x,
+      dz = z - position.z;
+    swing.yaw = Math.atan2(-dx, -dz);
+    swing.pitch = clamp(
+      elevation(person, position, Math.hypot(dx, dz)),
+      -0.55,
+      0.5,
+    );
+  }
+
+  function start() {
+    if (swing) {
+      // Accept one follow-up during recovery. Ignore key bounce in the wind-up.
+      if (!swing.contact || swing.queued) return false;
+      swing.queued = true;
+    } else begin(false);
     return true;
   }
+
   function update(dt, first) {
-    if (!swing) return;
+    if (!swing) {
+      idle += dt;
+      if (idle > 0.9) next = 0;
+      return;
+    }
+    // Track a walking target only during preparation, then commit to the arc.
+    if (!swing.sounded && swing.target?.root.visible) aim(swing.target);
+    const gap = angle(swing.yaw - rotation.y);
+    rotation.y += clamp(gap * (1 - Math.exp(-dt * 32)), -dt * 15, dt * 15);
+    if (Math.abs(gap) > 1 && swing.elapsed === 0) return;
     swing.elapsed += dt;
-    const { elapsed, side, yaw } = swing;
-    player.strike(elapsed, side, first);
-    if (!swing.contact && elapsed >= 0.198) {
+    const { elapsed, side, hit, kind, duration } = swing;
+    if (!swing.sounded && elapsed >= hit - 0.09) {
+      swing.sounded = true;
+      sound.swing(kind, side);
+    }
+    player.strike(elapsed, side, first, swing);
+    if (!swing.contact && elapsed >= hit) {
       swing.contact = true;
-      const person = contact(people, player.root.position, yaw, clear);
+      const person = contact(people, position, rotation.y, clear, {
+        reach: swing.reach,
+        arc: kind === "hook" ? 0.62 : 0.39,
+        pitch: swing.pitch,
+      });
       if (person) {
-        person.react(yaw, side);
-        sound.thump();
+        person.react(rotation.y, side, kind);
+        sound.thump(kind, side);
       }
     }
-    if (elapsed >= 0.56) cancel();
+    if (elapsed >= duration) {
+      if (swing.queued) begin(true);
+      else {
+        idle = 0;
+        swing = null;
+        player.armView(false);
+        if (first) player.root.visible = false;
+      }
+    }
   }
   function cancel() {
     swing = null;
+    next = 0;
     player.armView(false);
   }
   return {
@@ -77,9 +161,6 @@ export function makePunch(player, people, sound, clear) {
     cancel,
     get active() {
       return Boolean(swing);
-    },
-    get yaw() {
-      return swing?.yaw;
     },
   };
 }

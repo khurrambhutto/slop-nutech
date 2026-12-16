@@ -75,7 +75,13 @@ export function poseRig(actor) {
       applied.get(joint).copy(joint.quaternion);
     }
   }
+  const hipPosition = new T.Vector3();
+  let shifted = false;
   function restorePose() {
+    if (shifted) {
+      joints.Hips.position.copy(hipPosition);
+      shifted = false;
+    }
     for (const [j, q] of applied) j.quaternion.copy(q);
   }
   function seated(time, variant, pose = "exam") {
@@ -191,20 +197,12 @@ export function poseRig(actor) {
     ),
   );
   const axis = new T.Vector3();
-  function fist(hand, sign, weight, extend) {
+  function fist(hand, sign, weight, direction, roll) {
     hand.parent.getWorldQuaternion(parentQ);
     jointQ
       .copy(rootQ)
-      .multiply(delta.setFromAxisAngle(axis.set(1, 0, 0), -0.45 * (1 - extend)))
-      .multiply(
-        delta.setFromAxisAngle(
-          axis.set(0, 1, 0),
-          -sign * (0.49 - 0.36 * extend),
-        ),
-      )
-      .multiply(
-        delta.setFromAxisAngle(axis.set(0, 0, 1), -sign * (1.24 - 1 * extend)),
-      )
+      .multiply(delta.setFromUnitVectors(axis.set(0, 0, 1), direction))
+      .multiply(delta.setFromAxisAngle(axis.set(0, 0, 1), -sign * roll))
       .multiply(wrist)
       .premultiply(parentQ.invert());
     hand.quaternion.slerp(jointQ, weight);
@@ -224,52 +222,149 @@ export function poseRig(actor) {
       }
     }
   }
-  function punch(t, which, first) {
-    start();
-    const ramp = T.MathUtils.smootherstep;
-    const weight = ramp(t, 0, 0.113) * (1 - ramp(t, 0.352, 0.554));
-    const reach = ramp(t, 0.082, 0.212) * (1 - ramp(t, 0.25, 0.423));
-    const twist = which * (0.185 - 0.621 * reach) * weight;
-    rotate(joints.Spine, 0.155 * reach * weight);
-    rotate(joints.Spine1, twist * 0.64, 0, 1, 0);
-    rotate(joints.Spine2, twist * 0.36, 0, 1, 0);
-    rotate(joints.Neck, -twist * 0.71, 0, 1, 0);
-    for (const { sign, arm, elbow, hand, fingers } of sides) {
-      const extend = which === sign ? reach : 0;
-      const lift = first ? 0.105 : 0.045;
-      aim(
-        arm,
-        elbow,
-        sign * (0.099 - 0.133 * extend),
-        -0.218 + (0.185 + lift) * extend,
-        0.084 + 0.234 * extend,
-        weight,
-      );
-      aim(
-        elbow,
-        hand,
-        -sign * (0.139 - 0.115 * extend),
-        0.155 + lift - 0.194 * extend,
-        0.159 + 0.146 * extend,
-        weight,
-      );
-      if (fingers) fist(hand, sign, weight, extend);
+  // Intersect the two limb lengths in the plane set by the bend direction.
+  const origin = new T.Vector3(),
+    line = new T.Vector3(),
+    pole = new T.Vector3(),
+    upper = new T.Vector3(),
+    lower = new T.Vector3();
+  function solveLimb(root, hinge, end, weight, extraLength = 0) {
+    actor.worldToLocal(root.getWorldPosition(origin));
+    line.sub(origin);
+    const a = hinge.position.length(),
+      b = end.position.length() + extraLength,
+      d = clamp(line.length(), Math.abs(a - b) + 0.02, a + b - 0.004),
+      along = (d * d + a * a - b * b) / (2 * d);
+    line.normalize();
+    pole.addScaledVector(line, -pole.dot(line)).normalize();
+    upper
+      .copy(line)
+      .multiplyScalar(along)
+      .addScaledVector(pole, Math.sqrt(Math.max(0, a * a - along * along)));
+    lower.copy(line).multiplyScalar(d).sub(upper).normalize();
+    aim(root, hinge, upper.x, upper.y, upper.z, weight);
+    aim(hinge, end, lower.x, lower.y, lower.z, weight);
+  }
+  // Solve to the knuckles so the wrist follows the forearm through the arc.
+  function reachFist(limb, x, y, z, flare, roll, weight) {
+    const { sign, arm, elbow, hand, fingers } = limb;
+    line.set(x, y, z);
+    pole.set(sign * flare, flare - 1, -0.24);
+    solveLimb(arm, elbow, hand, weight, fingers.position.length());
+    fist(hand, sign, weight, lower, roll);
+  }
+  const shift = new T.Vector3(),
+    footQ = new T.Quaternion();
+  function plantFeet(weight, forward, drop, lateral) {
+    if (weight < 0.001) return;
+    hipPosition.copy(joints.Hips.position);
+    shifted = true;
+    shift.set(lateral, -drop, forward).multiplyScalar(weight);
+    joints.Hips.position.add(shift);
+    for (const { sign, thigh, knee, ankle } of sides) {
+      actor.worldToLocal(ankle.getWorldPosition(line)).sub(shift);
+      ankle.getWorldQuaternion(footQ);
+      pole.set(sign * 0.33, 0, 1);
+      solveLimb(thigh, knee, ankle, T.MathUtils.smoothstep(weight, 0, 0.3));
+      knee.getWorldQuaternion(parentQ);
+      ankle.quaternion.copy(parentQ.invert()).multiply(footQ);
     }
   }
-  function flinch(t, angle, side, atDesk) {
+  function punch(t, which, first, swing, stance) {
     start();
-    const amount =
-      T.MathUtils.smoothstep(t, 0, 0.109) *
-      (1 - T.MathUtils.smoothstep(t, 0.124, 0.662));
-    const w = amount * (atDesk ? 0.71 : 1);
-    rotate(joints.Spine, -0.31 * w * Math.cos(angle));
-    rotate(joints.Spine1, 0.31 * w * Math.sin(angle), 0, 0, 1);
-    rotate(joints.Spine2, side * 0.21 * w, 0, 1, 0);
-    rotate(joints.Neck, -0.18 * w);
-    rotate(joints.Head, side * 0.15 * w, 0, 0, 1);
+    const { hit, duration, kind, pitch, chained, queued } = swing;
+    const hook = kind === "hook",
+      rising = kind === "uppercut";
+    const ramp = T.MathUtils.smoothstep;
+    const u = t / hit,
+      r = (t - hit) / (duration - hit);
+    const weight =
+      (chained ? 1 : ramp(u, 0, 0.59)) * (queued ? 1 : 1 - ramp(r, 0.58, 1));
+    // The trunk leads the hand. Recover to the same guard on both sides
+    // before chaining, so switching hands doesn't snap the shoulders.
+    const load = ramp(u, 0, 0.38) * (1 - ramp(u, 0.38, 0.84));
+    const drive = ramp(u, 0.34, 1.02) * (1 - ramp(r, 0.09, 0.77));
+    const reach = ramp(u, 0.39, 1.05) * (1 - ramp(r, 0.05, 0.63));
+    const arc = Math.sin(Math.PI * ramp(u, 0.31, 1.07));
+    const across = hook ? ramp(u, 0.83, 1.24) * (1 - ramp(r, 0.19, 0.52)) : 0;
+    const power = hook ? 0.84 : kind === "jab" ? 0.44 : 0.64;
+    const twist =
+      which * ((hook ? 0.36 : 0.18) * load - power * drive) * weight;
+    const lean =
+      weight *
+      (0.08 + (rising ? 0.19 * load : 0.14 * drive) - pitch * drive * 0.39);
+    plantFeet(
+      weight * stance,
+      0.13 * drive - 0.034 * load,
+      0.024 + (rising ? 0.08 : 0.029) * load,
+      which * (0.043 * load - 0.035 * drive),
+    );
+    rotate(joints.Spine, lean);
+    rotate(joints.Spine, twist * 0.28, 0, 1, 0);
+    rotate(joints.Spine1, twist * 0.42, 0, 1, 0);
+    rotate(joints.Spine2, twist * 0.3, 0, 1, 0);
+    rotate(
+      joints.Spine1,
+      which * weight * (0.08 * drive - (rising ? 0.21 : 0.07) * load),
+      0,
+      0,
+      1,
+    );
+    rotate(joints.Neck, -twist * 0.79, 0, 1, 0);
+    rotate(joints.Neck, 0.11 * weight - lean * 0.77);
+    const guardY = first ? 1.575 : 1.56;
+    for (const limb of sides) {
+      const { sign } = limb;
+      if (sign !== which) {
+        reachFist(
+          limb,
+          sign * (0.17 - 0.04 * drive),
+          guardY + (first ? 0.079 : 0.046) * drive,
+          0.32 - 0.095 * drive,
+          0.25,
+          1.2,
+          weight,
+        );
+        continue;
+      }
+      const travel = (hook ? 0.385 : rising ? 0.35 : 0.63) * reach;
+      const lateral =
+        0.17 -
+        0.14 * reach +
+        (hook ? 0.32 * arc - 0.21 * across : 0.056 * load);
+      const height =
+        guardY +
+        (rising ? -0.33 * arc + 0.095 * reach : -0.057 * reach - 0.036 * load);
+      reachFist(
+        limb,
+        sign * lateral,
+        height + Math.sin(pitch) * 0.75 * reach,
+        0.32 + Math.cos(pitch) * travel - 0.073 * load,
+        0.25 + (hook ? 0.72 * drive : rising ? -0.17 * drive : 0.19 * drive),
+        1.2 + (rising ? 1.23 : hook ? -0.51 : -1.08) * reach,
+        weight,
+      );
+    }
+  }
+  function flinch(t, angle, side, atDesk, kind) {
+    start();
+    const ramp = T.MathUtils.smoothstep;
+    const recoil = ramp(t, 0, 0.105) * (1 - ramp(t, 0.105, 0.49));
+    const settle = ramp(t, 0.19, 0.46) * (1 - ramp(t, 0.46, 0.66));
+    const w = (recoil - 0.15 * settle) * (atDesk ? 0.71 : 1);
+    const snap = ramp(t, 0.028, 0.147) * (1 - ramp(t, 0.147, 0.53));
+    const guard = ramp(t, 0.05, 0.24) * (1 - ramp(t, 0.28, 0.66));
+    rotate(joints.Spine, 0.29 * w * Math.cos(angle));
+    rotate(joints.Spine1, -0.32 * w * Math.sin(angle), 0, 0, 1);
+    rotate(joints.Spine2, side * (kind === "hook" ? 0.39 : 0.18) * w, 0, 1, 0);
+    rotate(
+      joints.Neck,
+      snap * (kind === "uppercut" ? -0.31 : 0.14 * Math.cos(angle)),
+    );
+    rotate(joints.Head, side * 0.16 * snap, 0, 0, 1);
     for (const { sign, arm, elbow, hand } of sides) {
-      aim(arm, elbow, sign * 0.14, -0.21, 0.153, w);
-      aim(elbow, hand, -sign * 0.14, 0.199, 0.121, w);
+      aim(arm, elbow, sign * 0.14, -0.21, 0.153, guard);
+      aim(elbow, hand, -sign * 0.14, 0.199, 0.121, guard);
     }
   }
   return {

@@ -152,6 +152,14 @@ export function makeAtlas(trees) {
         );
     } else if (local) {
       rect(ctx, -7, -137, 46, 18, "#dcd6ba", "#283e3e");
+      if (floor === 0) {
+        rect(ctx, -25.87, -125.25, 8.26, 5.7, "#dcd6ba");
+        rect(ctx, -19.12, -123.54, 5.24, 1.86, "#b6ab91");
+        rect(ctx, -17.5, -121.49, 2.2, 2.24, "#b6ab91");
+        rect(ctx, -14.23, -121.36, 4.34, 1.89, "#977248");
+        for (let i = 0; i < 13; i++)
+          rect(ctx, -16.23 + i * 0.334, -121.36, 0.06, 1.89, "#f6d9a6");
+      }
       rect(ctx, -7, -137, 15, 18, "#a5b2a6");
       for (const [a, b, c, d] of blocks)
         rect(ctx, (a + c) / 2 - 7, -128 - (b + d) / 2, c - a, d - b, "#44585a");

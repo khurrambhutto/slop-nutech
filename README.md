@@ -34,7 +34,7 @@ The game starts in front of the Academic Block. Hold W to climb the steps and en
 | Academic | 7                 | Library reading room, quiet study tables and upper gallery                             |
 | Admin    | Terrace and lobby | Auditorium, stage, gallery and lobby                                                   |
 
-At the café, press E near the counter to order chai. Pick up the cup at the right end of the counter with E. On levels 6 and 7, walk up to a landing of the spiral staircase to move between the library and reading room.
+Enter the café through the atrium or climb the side stairs to the left of the Academic Block entrance. From the balcony door, walk past the sofas to the tuck shop at the far end and press E to pick up a snack. Press E near the main food counter to order chai. Pick up the cup at the right end of the counter with E. On levels 6 and 7, walk up to a landing of the spiral staircase to move between the library and reading room.
 
 The large auditorium has two side stairways to the stage. Its side exits lead to the Admin Block lobby. Use E inside the hall to cycle through orientation, convocation and the engineering showcase. Each event has its own projection and audience.
 
@@ -48,11 +48,13 @@ The large auditorium has two side stairways to the stage. Its side exits lead to
 | Click, Esc                         | Capture or release the mouse                                                   |
 | J and L, Q                         | Look left and right, turn around                                               |
 | E                                  | Use the lift, order chai, toggle a projector or interact with the current room |
-| X or click with the mouse captured | Punch once in the facing direction                                             |
+| X or click with the mouse captured | Punch, then press again during recovery to chain strikes                        |
 | V                                  | Switch first and third person                                                  |
 | M                                  | Open the map and fast travel                                                   |
-| P                                  | Pause and change graphics                                                      |
+| Esc / P                            | Pause and change graphics                                                      |
 | H, F                               | Hide the display, toggle fullscreen                                            |
+
+In third person, use the movement keys or stick to aim a punch in any direction. With no movement input, the character turns toward a nearby target in reach. In first person, aim with the camera. Repeated presses chain a jab, cross, hook and uppercut. Step closer for the hook and uppercut.
 
 On touchscreens, move with the left stick and drag to look around. Tap the map, camera and action buttons. Audio starts on the first input. The speaker toggles sound. Visits and sound preferences are stored locally.
 
@@ -78,7 +80,7 @@ npm run portable
 npm run test:portable
 ```
 
-The test suite covers all map destinations, connected walking routes, both lifts, the spiral staircase, the exam patrol, punch interactions, audience changes, touch controls and graphics modes. The portable test disables networking and checks rendered frames. Set `WIDTH`, `HEIGHT` and `QUALITY` for benchmarks. `BASE_URL` can point the smoke test and benchmark at an existing server. The movement and character tests use a local Vite module probe.
+The test suite covers all map destinations, connected walking routes, both lifts, the spiral staircase, the exam patrol, punch interactions, audio output and muting, audience changes, touch controls and graphics modes. The portable test disables networking and checks rendered frames. Set `WIDTH`, `HEIGHT` and `QUALITY` for benchmarks. `BASE_URL` can point the smoke test and benchmark at an existing server. The movement and character tests use a local Vite module probe.
 
 ## Deployment
 
@@ -92,4 +94,5 @@ This is an artistic reconstruction, with approximate footprints, heights, paths 
 - [NUTECH Islamabad](https://nutech.edu.pk/) supplied the university seal. The [campus virtual tour](https://razee4315.github.io/nutech-tour/) informed the architecture and supplied the outdoor window reflection. The [university prospectus](https://nutech.edu.pk/files/Prospectus.pdf#page=92) provided library references. The game contains no panoramic room viewer. Check permissions for institutional photography and marks before public redistribution.
 - [Avatar Studio by Rohit Biradar](https://github.com/memoriesrohit/avatar-studio) provided the Blender-converted Microsoft Rocketbox characters and motion capture. The models are trimmed for local gameplay. See public/art/credits.md for the MIT notice.
 - [Poly Haven](https://polyhaven.com/) CC0 assets include Asphalt 02 and 04, Brick Wall 003, Herringbone Pavement 03, Jacaranda Tree foliage and bark, Leafy Grass, Kloppenheim 06 Pure Sky, Fine Grained Wood, Marble 01 and Terrazzo Tiles.
+- See [recording credits](public/art/credits.md#sound-recordings) for audio sources and licenses.
 - Three.js, Inter and Barlow Condensed via npm. Gentilis Bold from the [Three.js example fonts](https://github.com/mrdoob/three.js/tree/r170/examples/fonts) includes license metadata in the typeface file.

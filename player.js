@@ -31,6 +31,7 @@ export function createStudent(
     mixer,
     idle,
     walk,
+    stance = 1,
     moving = false;
   const ready = model(name).then(async (gltf) => {
     const actor = clone(gltf.scene);
@@ -82,8 +83,8 @@ export function createStudent(
     root,
     ready,
     role,
-    react(angle, side) {
-      reaction = { t: 0, angle, side };
+    react(angle, side, kind) {
+      reaction = { t: 0, angle, side, kind };
     },
     get reacting() {
       return !!reaction;
@@ -102,13 +103,14 @@ export function createStudent(
         reaction.angle - root.rotation.y,
         reaction.side,
         role === "seated",
+        reaction.kind,
       );
     },
     armView(enabled) {
       showArms?.(enabled);
     },
-    strike(t, side, first) {
-      rig?.punch(t, side, first);
+    strike(t, side, first, swing) {
+      rig?.punch(t, side, first, swing, stance);
       showArms?.(first);
       if (first) root.visible = true;
     },
@@ -125,6 +127,7 @@ export function createStudent(
     animate(dt, speed, jump, vy, turn, grade) {
       rig?.restorePose();
       if (drive) {
+        stance = T.MathUtils.damp(stance, jump || speed > 0.35 ? 0 : 1, 14, dt);
         const contact = drive(dt, speed, jump, vy, turn, grade);
         rig.savePose();
         return contact;

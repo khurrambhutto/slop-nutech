@@ -1,3 +1,4 @@
+import { base, cafeEntry, besideCafe } from "./floors";
 // Coordinates are relative to the centre of the main doors, facing the plaza.
 export function academic({
   B,
@@ -114,8 +115,15 @@ export function academic({
   part(2, 1.24, -9.1, 58, 2.48, 18.2, stone);
   for (const s of [-1, 1]) {
     const w = s < 0 ? 23.2 : 27.2;
-    column(s * (3.8 + w / 2), -0.01, w, 0.08, 11.4, ivory);
-    wall(-7 + s * (1.64 + (w + 2.16) / 2), -128, w + 2.16, 0.23);
+    if (s < 0) {
+      besideCafe(-27, -3.8, (x, width) =>
+        column(x, -0.01, width, 0.08, 11.4, ivory),
+      );
+      besideCafe(-27, -1.64, (x, width) => wall(x - 7, -128, width, 0.23));
+    } else {
+      column(3.8 + w / 2, -0.01, w, 0.08, 11.4, ivory);
+      wall(-7 + 1.64 + (w + 2.16) / 2, -128, w + 2.16, 0.23);
+    }
     wall(-7 + s * 2.95, -126.18, 1.04, 3.39);
     column(s * (s < 0 ? 25.1 : 27), -9.1, s < 0 ? 4 : 8, 18.2, 11.4, stone);
   }
@@ -127,7 +135,7 @@ export function academic({
   // Outer piers, parapets and rooftop solar arrays.
   column(28.5, -6, 6, 17, 37.45, "#76594b");
   column(5.48, 1.18, 3.65, 2.34, 36.6, "#51423e");
-  column(-21, 1.95, 12, 3.6, 36.97, "#776658");
+  column(-25, 1.95, 4, 3.6, 36.97, "#776658");
   part(1.7, 36.8, 0.74, 59.7, 1.16, 3.5, stone);
   part(2, 37.43, 0.74, 59.8, 0.17, 3.59, charcoal);
   for (let x of [-13, 4]) part(x, 38.23, -1, 3, 2.3, 4, stone);
@@ -156,7 +164,7 @@ export function academic({
     part(25.2, 0.45 + i * 0.19, 0.48, 0.69, 0.07, 0.94, charcoal);
   facing(28.5, 2.505, 6, 37.45, "#524844", "#533d32");
   facing(5.48, 2.355, 3.65, 36.6, "#4e4a44", "#372f2a");
-  facing(-20, 4.975, 10.52, 17.24, "#555352", "#615e59");
+  facing(-21.18, 5.5, 8.16, 17.24, "#555352", "#615e59");
   // Roof edge brackets, solar panel frames and service enclosures.
   for (let i = 0; i < 11; i++) {
     let x = 9.27 + i * 1.46;
@@ -260,9 +268,37 @@ export function academic({
     }
   }
   // Projecting west wing and second stair.
-  column(-10, 1.74, 11.37, 3.46, ivory);
-  column(-20, 2.11, 10.48, 4.18, ivory);
-  column(-20, 4.34, 10.52, 1.26, 17.42, "#777774");
+  const { left, right, foot, inner, outer } = cafeEntry;
+  const landing = (left + right) / 2,
+    width = right - left;
+  // The courtyard wing is open to the dining room at ground level.
+  const { doorLeft, turn: end } = cafeEntry;
+  const span = end - doorLeft,
+    center = (doorLeft + end) / 2;
+  column(-9.6075, 1.74, 10.585, 3.46, 36.5, ivory);
+  wall(-16.6075, -126.26, 10.585, 3.46);
+  column(-24.13, 2.7, 2.26, 5.4, 36.5, ivory);
+  wall(-31.13, -125.3, 2.26, 5.4);
+  column(center, 2.7, span, 5.4, base, slate);
+  part(center, 21.6, 2.7, span, 29.8, 5.4, ivory);
+  part(center, base + 2.1, 5.4, span, 4.2, 0.14, "#777774");
+  wall(center - 7, 5.4 - 128, span, 0.14);
+  part(end, base + 3.52, 4.425, 0.12, 1.4, 1.9, ivory);
+  for (const z of [3.54, 5.31])
+    part(end, base + 1.42, z, 0.16, 2.85, 0.12, aluminum);
+  part(end, base + 2.83, 4.425, 0.16, 0.14, 1.89, aluminum);
+  part(end, base + 3.16, 4.425, 0.16, 0.52, 1.89, "#123a37");
+  sign(
+    "CAFÉ",
+    end - 7 + 0.09,
+    base + 3.16,
+    4.425 - 128,
+    1.77,
+    0.44,
+    "#fff1ca",
+    "transparent",
+    Math.PI / 2,
+  );
   part(-14.67, 18.31, 4.89, 21.9, 2.04, 2.17, stone);
   sign(
     "Academic Block",
@@ -274,11 +310,27 @@ export function academic({
     "#36343a",
     "transparent",
   );
-  for (let y of [2.58, 6.83, 11.08, 15.33, 19.58, 23.83, 28.08, 32.33]) {
-    for (let x of [-12.28, -7.33]) glazing(x, y + 1.72, 3.49, 4.23, 2.99, 4, 2);
+  for (const y of [
+    base - 0.4625,
+    6.83,
+    11.08,
+    15.33,
+    19.58,
+    23.83,
+    28.08,
+    32.33,
+  ]) {
+    if (y < base) {
+      for (const x of [-12.28, -7.33]) glazing(x, 4.07, 3.49, 4.23, 2.82, 4, 2);
+    } else
+      for (let x of [-12.28, -7.33])
+        glazing(x, y + 1.72, 3.49, 4.23, 2.99, 4, 2);
     part(-9.92, y, 4.46, 11.14, 0.82, 2.37, stone);
     soffit(-9.92, y - 0.41, 4.58, 11.14, 2.12);
-    rail(y === 2.58 ? -12.45 : -9.92, y + 0.41, 5.64, y === 2.58 ? 5.2 : 11.04);
+    if (y < base) {
+      rail(-13.2, base, inner, 3.2);
+      rail(-6.9, base, inner, 5);
+    } else rail(-9.92, y + 0.41, 5.64, 11.04);
     part(-9.92, y + 0.427, 4.56, 11.23, 0.071, 2.28, "#b4aa9e");
     for (let i = 1; i < 7; i++)
       part(-15.49 + i * 1.59, y, 5.647, 0.019, 0.814, 0.022, "#564e47");
@@ -309,29 +361,44 @@ export function academic({
     "transparent",
   );
   panel(seal, -27.38, 37.02, -122.86, 1.23, 1.23);
-  for (let i = 0; i < 16; i++) {
-    const x = -5.23 - i * 0.34,
-      y = (i + 1) * 0.186;
-    part(x, y - 0.12, 6.64, 0.36, 0.24, 2.01, slate);
+  // Connect the top tread to a full-depth turn behind the guardrail.
+  const run = foot - right,
+    count = 13,
+    mid = (inner + outer) / 2;
+  part(landing, base - 0.18, mid, width, 0.36, 2.02, slate);
+  rail(landing, base, outer, width);
+  for (let j = 0; j < 5; j++)
+    part(left, base + 0.14 + j * 0.204, mid, 0.06, 0.05, outer - inner, steel);
+  for (let i = 0; i < count; i++) {
+    const x = foot - ((i + 0.5) * run) / count,
+      y = (base * (i + 1)) / count;
+    part(x, y - 0.12, mid, run / count + 0.01, 0.24, 2.01, slate);
     if (i % 3 === 0)
-      for (let z of [5.69, 7.58]) part(x, y + 0.48, z, 0.06, 0.98, 0.06, steel);
+      for (const z of [inner, outer])
+        part(x, y + 0.48, z, 0.06, 0.98, 0.06, steel);
   }
-  for (let z of [5.69, 7.58])
-    for (let h of [-0.26, 0.42, 0.69, 0.96])
+  for (const z of [inner, outer]) {
+    wall((foot + right) / 2 - 7, z - 128, run, 0.09);
+    for (const h of [-0.22, 0.42, 0.69, 0.96])
       part(
-        -7.78,
-        1.58 + h,
-        6.64 + (z - 6.64),
-        6.24,
+        (foot + right) / 2,
+        base / 2 + h + 0.08,
+        z,
+        Math.hypot(run, base),
         h < 0 ? 0.32 : 0.066,
         0.12,
         h < 0 ? stone : steel,
         0,
         0,
-        -0.5,
+        -Math.atan2(base, run),
       );
-  wall(-22, -125.5, 22, 5.65);
-  wall(-15, -121.3, 6, 2);
+  }
+  wall(landing - 7, outer - 128, width, 0.09);
+  wall(left - 7, mid - 128, 0.09, outer - inner);
+  wall(-20.2, inner - 128, 3.2, 0.09);
+  wall(-13.9, inner - 128, 5, 0.09);
+  wall(-11.4, -123.42, 0.09, 2.22);
+
   // Red campus fire point under the gallery.
   for (const x of [-17.94, -14.87]) {
     part(x, 0.818, 5.79, 0.069, 1.63, 0.079, "#902720");

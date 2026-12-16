@@ -67,16 +67,18 @@ export function makeAudience(scene, model) {
     const tint = new T.Color(tones[Math.floor(rand() * tones.length)]);
     const attendance = rand() + (balcony ? 0.19 : row < 3 ? 0.149 : 0);
     let impact = 0.8,
-      angle = 0;
+      angle = 0,
+      twist = 0;
     return {
       root,
       name,
       tint,
       attendance,
       role: "audience",
-      react(yaw) {
+      react(yaw, side, kind) {
         impact = 0;
         angle = yaw - root.rotation.y;
+        twist = side * (kind === "hook" ? 0.34 : 0.12);
       },
       get reacting() {
         return impact < 0.68;
@@ -88,9 +90,10 @@ export function makeAudience(scene, model) {
         impact += dt;
         const t = time + u * 4.68 + d * 5.72;
         out.set(
-          0.01 * Math.sin(0.73 * t) + 0.238 * amount * Math.sin(angle),
-          0.014 * Math.sin(0.85 * t) + 0.267 * amount * Math.cos(angle),
-          0.147 * Math.sin(t * 0.47) * Math.max(0, Math.sin(t * 0.31)),
+          0.01 * Math.sin(0.73 * t) - 0.238 * amount * Math.sin(angle),
+          0.014 * Math.sin(0.85 * t) - 0.267 * amount * Math.cos(angle),
+          twist * amount +
+            0.147 * Math.sin(t * 0.47) * Math.max(0, Math.sin(t * 0.31)),
         );
       },
     };

@@ -10,6 +10,7 @@ const types = {
   ".jpg": "image/jpeg",
   ".webp": "image/webp",
   ".glb": "model/gltf-binary",
+  ".mp3": "audio/mpeg",
   ".woff": "font/woff",
   ".woff2": "font/woff2",
 };

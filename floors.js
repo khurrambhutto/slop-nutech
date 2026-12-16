@@ -2,6 +2,25 @@
 // Floor numbers are the physical levels, even when the lift skips a stop.
 export const base = 2.5,
   level = 4.25;
+// Local Academic Block coordinates. The stair climbs west, then the balcony
+// leads to a recessed side entrance around the corner.
+export const cafeEntry = {
+  turn: -14.74,
+  doorLeft: -23,
+  doorRight: -14.9,
+  left: -11.6,
+  right: -9.4,
+  foot: -5.06,
+  inner: 5.69,
+  outer: 7.58,
+};
+export function besideCafe(left, right, build) {
+  for (const [a, b] of [
+    [left, cafeEntry.doorLeft],
+    [cafeEntry.doorRight, right],
+  ])
+    if (b > a) build((a + b) / 2, b - a);
+}
 export const stops = [
   { floor: 0, label: "Ground floor", rooms: "Café, atrium and computer lab" },
   { floor: 1, label: "Level 1", rooms: "Upper gallery and classroom" },
@@ -31,6 +50,14 @@ export function floorAt(y) {
           : 0;
 }
 export function location(x, d, y) {
+  if (
+    y === base &&
+    d < 0 &&
+    d > -5.4 &&
+    x >= cafeEntry.doorLeft &&
+    x < cafeEntry.turn
+  )
+    return "Café";
   if (d < 0 || d > 18 || Math.abs(x) > 23) return null;
   const floor = floorAt(y);
   if (floor >= 6) return floor === 7 ? "Reading Room" : "Library";

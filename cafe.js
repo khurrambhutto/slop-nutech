@@ -1,5 +1,5 @@
 import { hills } from "./prints";
-import { level } from "./floors";
+import { level, cafeEntry } from "./floors";
 const pi = Math.PI;
 const cream = "#f7f2e9",
   coal = "#293236",
@@ -20,10 +20,167 @@ export function cafe({
   light,
   prop,
   zone,
+  downlight,
   actions,
   occupy,
 }) {
   zone("cafe");
+  // Keep a clear aisle from the balcony to the service counter.
+  B(-18.87, 4.15, -2.7, 8.26, 0.19, 5.4, cream);
+  B(-18.87, 2.03, -5.29, 8.26, 4.1, 0.12, cream);
+  B(-18.87, 0.1, -5.21, 8.26, 0.2, 0.06, coal);
+  B(-22.98, 2.04, -2.7, 0.12, 4.12, 5.4, cream);
+  B(-14.92, 2.03, -1.74, 0.12, 4.1, 3.48, cream);
+  B(-14.82, 3.42, -4.4, 0.12, 1.24, 1.92, cream);
+  label(-14.9, 3.16, -4.42, 1.75, 0.35, "Courtyard", sage, cream, -pi / 2);
+  for (const x of [-21, -18, -15.6]) {
+    for (const d of [-1.5, -4.5]) downlight(x, 4.03, d);
+    B(x, 3.99, -2.69, 0.12, 0.12, 5.38, cream);
+  }
+  for (const d of [-1.2, -2.4, -3.6, -4.8])
+    B(-18.87, 4.045, d, 8.22, 0.02, 0.016, "#bdbab2");
+  panel(-17.88, 2.15, -5.21, 3.2, 1.48, hills(paint, true), pi);
+  const shop = cafeEntry.doorLeft + 0.12,
+    bay = -3.18,
+    counter = -21.05;
+  const shopSign = (x, y, d, w, h, text, bg, fg) =>
+    label(shop + x, y, d, w, h, text, bg, fg, pi / 2);
+  B(shop + 0.03, 1.43, bay, 0.06, 2.86, 3.72, sage);
+  B(shop + 0.25, 0.49, bay, 0.46, 0.98, 3.72, oak, wood);
+  B(shop + 0.28, 1, bay, 0.56, 0.08, 3.72, cream);
+  prop("Servery", counter, 0, bay, pi / 2);
+  hit(counter, bay, 1.07, 3.63, 0, 1.67);
+  hit(shop + 0.25, bay, 0.56, 3.72, 0, 2.86);
+  B(
+    counter + 0.35,
+    1.205,
+    bay,
+    0.013,
+    0.41,
+    3.36,
+    "#acd6de",
+    glass,
+    0,
+    0,
+    0.292,
+  );
+  B(
+    counter + 0.18,
+    1.502,
+    bay,
+    0.012,
+    0.283,
+    3.36,
+    "#bdedef",
+    glass,
+    0,
+    0,
+    0.86,
+  );
+  B(counter + 0.66, 3.55, bay, 0.18, 0.88, 3.94, sage);
+  label(
+    counter + 0.76,
+    3.55,
+    bay,
+    3.28,
+    0.64,
+    "TUCK SHOP",
+    null,
+    cream,
+    pi / 2,
+  );
+  B(counter + 0.66, 3.09, bay, 0.21, 0.04, 3.94, "#ffc667", light);
+  for (let i = 0; i < 21; i++)
+    B(counter, 3.62, bay - 1.84 + i * 0.184, 1.33, 0.74, 0.1, oak, wood);
+  for (const d of [bay - 1.28, bay, bay + 1.28]) {
+    C(counter + 0.45, 2.88, d, 0.02, 0.62, 0.02, coal);
+    C(counter + 0.45, 2.54, d, 0.25, 0.14, 0.25, burgundy);
+    C(counter + 0.45, 2.46, d, 0.2, 0.026, 0.2, "#ffdb8d", light);
+  }
+  const wrappers = ["#c63726", "#f1aa24", "#227c56", "#30588c", "#8a3154"];
+  for (let row = 0; row < 3; row++) {
+    const y = 1.09 + row * 0.39;
+    B(shop + 0.17, y, bay, 0.28, 0.04, 2.41, oak, wood);
+    for (let i = 0; i < 13; i++) {
+      const d = bay - 1.09 + i * 0.181,
+        col = wrappers[(Math.floor(i / 3) + row * 2) % 5];
+      if (row === 0) {
+        C(
+          shop + 0.19,
+          y + 0.153,
+          d,
+          0.114,
+          0.264,
+          0.114,
+          i < 6 ? "#80bac8" : "#dc7928",
+        );
+        C(shop + 0.19, y + 0.167, d, 0.118, 0.093, 0.118, cream);
+        C(
+          shop + 0.19,
+          y + 0.305,
+          d,
+          0.065,
+          0.044,
+          0.065,
+          i < 6 ? "#256391" : sage,
+        );
+      } else {
+        B(
+          shop + 0.175,
+          y + 0.163,
+          d,
+          0.084,
+          0.27,
+          0.155,
+          col,
+          undefined,
+          0,
+          0,
+          -0.09,
+        );
+
+        B(shop + 0.184, y + 0.298, d, 0.048, 0.021, 0.158, col);
+      }
+    }
+  }
+  // Print both shelves on one transparent sheet, leaving gaps between packs.
+  const packs = paint(1300, 400, (c) => {
+    c.textAlign = "center";
+    for (let row = 0; row < 2; row++)
+      for (let i = 0; i < 13; i++) {
+        c.save();
+        c.translate(50 + 100 * i, 100 + row * 200);
+        c.rotate(-0.09);
+        c.fillStyle = "#ffedc1";
+        c.beginPath();
+        c.ellipse(0, -12, 39, 18, 0, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = "#493025";
+        c.font = "italic bold 19px Arial";
+        c.fillText(row ? "Crunch" : "Bites", 0, -6, 69);
+        c.fillStyle = row ? "#ffd562" : "#d8964b";
+        for (const k of [-1, 1]) {
+          c.beginPath();
+          c.ellipse(k * 8, 24 + 3 * k, 15, 11, k * 0.5, 0, Math.PI * 2);
+          c.fill();
+        }
+        c.restore();
+      }
+  });
+  panel(shop + 0.235, 1.838, bay, 2.353, 0.78, packs, pi / 2);
+  shopSign(0.1, 2.58, bay, 3.2, 0.3, "Snacks  •  Cold drinks", sage, cream);
+  const snacks = ["Crisps", "Mango juice", "Biscuits", "Water"];
+  let item = 0;
+  actions.push({
+    name: "Pick up a snack",
+    i: 0,
+    x: counter + 0.56,
+    d: bay,
+    r: 1.88,
+    run() {
+      return "Picked up " + snacks[item++ % snacks.length].toLowerCase();
+    },
+  });
   B(-22.855, 2.172, 8.631, 0.122, 1.992, 3.422, coal);
   panel(-22.784, 2.172, 8.631, 3.297, 1.865, hills(paint, true), pi / 2);
   // Counter along the rear wall, keeping the forecourt clear of the entry.
@@ -103,17 +260,23 @@ export function cafe({
   }
 
   for (const [x, d, turn] of [
+    [-18.1, -3.02, pi],
+    [-18.1, -0.38, 0],
     [-19.64, 2.19, pi],
     [-19.64, 5.05, 0],
-    [-14.69, 2.19, pi],
-    [-14.69, 5.05, 0],
+    [-14.1, 2.19, pi],
+    [-14.1, 5.05, 0],
   ]) {
     prop("PlumSofa", x, 0, d, turn);
     hit(x, d, 2.12, 0.88, 0, 1);
   }
-  for (let x of [-19.64, -14.69]) {
-    prop("TeaTable", x, 0, 3.61);
-    hit(x, 3.61, 1.49, 0.69, 0, 0.57);
+  for (const [x, d] of [
+    [-19.64, 3.61],
+    [-14.1, 3.61],
+    [-18.1, -1.7],
+  ]) {
+    prop("TeaTable", x, 0, d);
+    hit(x, d, 1.49, 0.69, 0, 0.57);
   }
   for (let x of [-20.61, -17.44, -14.27]) {
     prop("DiningSet", x, 0, 8.48);

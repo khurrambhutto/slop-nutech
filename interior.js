@@ -4,7 +4,7 @@ import { Reflector } from "three/addons/objects/Reflector.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { paint } from "./campus";
 
-import { base, level, stops, floorAt } from "./floors";
+import { base, level, stops, floorAt, besideCafe, cafeEntry } from "./floors";
 import { exam } from "./exam";
 import { cafe } from "./cafe";
 import { library, stairwell } from "./library";
@@ -258,8 +258,12 @@ export function makeInterior(scene) {
       );
       B(23.05 * s, a + 2.1, 9, 0.22, 4.3, 18, ivory);
       B(23 * s, a + 0.1, 9, 0.28, 0.2, 18, coal);
-      B(s * 13, a + 2.1, 0.08, 10.95, 4.25, 0.19, ivory);
-      B(s * 20.5, a + 2.1, 0.08, 5, 4.25, 0.19, ivory);
+      if (!i && s < 0) {
+        B(-11.2, 2.1, 0.08, 7.4, 4.25, 0.19, ivory);
+      } else {
+        B(s * 13, a + 2.1, 0.08, 10.95, 4.25, 0.19, ivory);
+        B(s * 20.5, a + 2.1, 0.08, 5, 4.25, 0.19, ivory);
+      }
       B(5.66 * s, a + 2.1, 0.12, 3.7, 4.25, 0.26, ivory);
       B(15.3 * s, a + 4.15, 9, 15.6, 0.19, 18, ivory);
       for (let x = 9; x <= 22; x += 3)
@@ -288,7 +292,9 @@ export function makeInterior(scene) {
     hit(0, 18.08, 46.3, 0.26, i);
     for (const s of [-1, 1]) {
       hit(s * 23.06, 9, 0.2, 18, i);
-      hit(s * 12.32, 0.055, 21.42, 0.2, i);
+      if (!i && s < 0)
+        besideCafe(-23.03, -1.61, (x, w) => hit(x, 0.055, w, 0.2));
+      else hit(s * 12.32, 0.055, 21.42, 0.2, i);
     }
     if (i) hit(0, 0.08, 3.6, 0.2, 1);
   }
@@ -982,6 +988,7 @@ export function makeInterior(scene) {
     const a = level * i;
     for (let s of [-1, 1]) {
       for (let x of [11.2, 15.25, 19.3]) {
+        if (i === 0 && s < 0 && x > 14) continue;
         B(s * x, a + 2.05, 0.23, 3.51, 2.46, 0.13, coal);
         B(s * x, a + 2.05, 0.311, 3.32, 2.28, 0.045, "#bad3e1", light);
         for (let j = -1; j <= 1; j++)
@@ -1116,15 +1123,17 @@ export function makeInterior(scene) {
     zone =
       i < 2 ? "atrium" : i === 4 ? "exam" : i === 6 ? "library" : "reading";
     const carpet = i >= 6;
-    const atlas = paint(2300, 900, (c) => {
+    const extension = i === 0 ? 270 : 0;
+    const atlas = paint(2300, 900 + extension, (c) => {
+      c.translate(0, extension);
       c.fillStyle = "#e8e4da";
-      c.fillRect(0, 0, 2300, 900);
+      c.fillRect(0, -extension, 2300, 900 + extension);
       if (carpet) {
         c.fillStyle = i === 6 ? "#65717a" : "#536379";
         c.fillRect(0, 0, 2300, 900);
       }
       for (let u = 0; u < 2300; u += 30)
-        for (let v = 0; v < 900; v += 30) {
+        for (let v = -extension; v < 900; v += 30) {
           c.fillStyle = "rgba(57,49,39," + rand() * 0.094 + ")";
           c.fillRect(u, v, 30, 30);
           c.strokeStyle = carpet ? "#28374738" : "#80797172";
@@ -1171,8 +1180,9 @@ export function makeInterior(scene) {
       // Blur a single contact mask so table and chair footprints have soft edges.
       const mask = document.createElement("canvas");
       mask.width = 2300;
-      mask.height = 900;
+      mask.height = 900 + extension;
       const pen = mask.getContext("2d");
+      pen.translate(0, extension);
       pen.fillStyle = "#140f17";
       for (const [x, d, w, l] of shades[i]) {
         pen.beginPath();
@@ -1189,7 +1199,7 @@ export function makeInterior(scene) {
       for (const blur of [17, 5]) {
         c.filter = "blur(" + blur + "px)";
         c.globalAlpha = blur === 17 ? 0.35 : 0.22;
-        c.drawImage(mask, 0, 0);
+        c.drawImage(mask, 0, -extension);
       }
       c.restore();
     });
@@ -1223,13 +1233,14 @@ export function makeInterior(scene) {
         uv.setXY(
           k,
           (x + (uv.getX(k) - 0.5) * w + 23) / 46,
-          1 - (d + (uv.getY(k) - 0.5) * l) / 18,
+          (18 - d - (uv.getY(k) - 0.5) * l) / (18 + extension / 50),
         );
       const m = new T.Mesh(g, floorMat);
       m.position.set(x, level * i + 0.003, -d);
       m.rotation.x = -Math.PI / 2;
       section().add(m);
     }
+    if (i === 0) floor(-18.87, -2.7, 8.26, 5.4);
     if (i === 0 || i === 6) floor(0, 9, 46, 18);
     else if (i === 4) floor(8.18, 9, 29.64, 18);
     else if (i === 7) {
@@ -1295,7 +1306,7 @@ export function makeInterior(scene) {
     return base + (y >= base + level - 0.33 ? level : 0);
   }
   function pass(x, d, y, r, camera = false) {
-    if (d < 0) return true;
+    if (d < 0 && (x > cafeEntry.turn || d < -5.4)) return true;
     if (Math.abs(x) > 22.92 - r || d > 17.91 - r) return false;
     const floor = floorAt(y);
     if (d > 9.52 && d < 12.39 && Math.abs(x) < 2.6) {
@@ -1343,6 +1354,7 @@ export function makeInterior(scene) {
     );
   }
   const entrance = opening(0, 0, 7.98, 0.42);
+  const cafeExit = opening(cafeEntry.turn, -4.425, 0.5, 1.9);
   const portal = {
     cafe: opening(-7.5, 5, 0.47, 3.26),
     lab: opening(7.5, 5, 0.47, 3.26),
@@ -1359,11 +1371,14 @@ export function makeInterior(scene) {
     backing.material.opacity = T.MathUtils.smoothstep(distance, 5, 15);
     backing.visible = d < 0 && backing.material.opacity > 0.001;
     building.visible =
-      (distance < 16 || d >= 0) && d <= 18.2 && Math.abs(x) < 26;
+      (distance < 16 || d >= 0 || (x < -14 && x > -23 && d > -6)) &&
+      d <= 18.2 &&
+      Math.abs(x) < 26;
     const cx = camera.position.x + 7;
     const outside =
       d < 0 ||
       camera.position.z > -128.2 ||
+      (!floor && x < -7.15 && frustum.intersectsBox(cafeExit)) ||
       (floor <= 1 &&
         frustum.intersectsBox(entrance) &&
         (Math.abs(cx) < 7.55 ||
@@ -1405,7 +1420,8 @@ export function makeInterior(scene) {
         ((cx > 7.15 && floor === 1) || frustum.intersectsBox(portal.classroom)),
       cafe:
         teaching &&
-        ((cx < -7.15 && floor === 0) || frustum.intersectsBox(portal.cafe)),
+        (((cx < -7.15 || (d < 0 && x < -8)) && floor === 0) ||
+          frustum.intersectsBox(portal.cafe)),
       lounge:
         teaching &&
         ((cx < -7.15 && floor === 1) || frustum.intersectsBox(portal.lounge)),

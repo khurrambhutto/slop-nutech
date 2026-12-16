@@ -11,7 +11,7 @@ import {
 } from "./admin";
 import { makePunch } from "./punch";
 import { bounds, groundHeight, outdoorLocation, paved } from "./layout";
-import { floorAt, stops } from "./floors";
+import { floorAt, stops, cafeEntry } from "./floors";
 import { stairwell } from "./library";
 import { makeAtlas } from "./atlas";
 import { createFinish } from "./light";
@@ -95,7 +95,7 @@ const assetsReady = Promise.all([
 });
 
 const sound = createAudio();
-const punch = makePunch(player, walkers.people, sound, clear);
+const punch = makePunch(player, walkers.people, sound, clear, strikeDirection);
 const blob = new T.Mesh(
   new T.PlaneGeometry(1.36, 1),
   new T.MeshBasicMaterial({
@@ -132,9 +132,24 @@ let climb = null,
   floorY = 0,
   action = null,
   area = null;
+function movementInput() {
+  const x = down("KeyD", "ArrowRight") - down("KeyA", "ArrowLeft") + stickX,
+    z = down("KeyS", "ArrowDown") - down("KeyW", "ArrowUp") + stickZ;
+  return { x, z };
+}
+function strikeDirection() {
+  const { x, z } = movementInput();
+  const directed = !first && Math.hypot(x, z) > 0.2;
+  return {
+    yaw: directed ? yaw + Math.atan2(-x, -z) : yaw,
+    pitch,
+    first,
+    directed,
+  };
+}
 function strike() {
   if (!lastFrame || dialog.open || inLift || climb || interior.riding()) return;
-  punch.start(yaw);
+  punch.start();
 }
 $("punch").onpointerdown = strike;
 function use() {
@@ -301,9 +316,14 @@ function jump() {
     sound.jump(surface());
   }
 }
+// Browsers can consume Escape when releasing the captured mouse.
+document.addEventListener("pointerlockchange", () => {
+  if (!document.pointerLockElement && !dialog.open) menu();
+});
 onkeydown = (e) => {
+  if (e.code === "Escape") e.preventDefault();
   if (e.repeat) return;
-  if (["KeyM", "KeyP"].includes(e.code)) {
+  if (["KeyM", "KeyP", "Escape"].includes(e.code)) {
     dialog.open ? dialog.close() : menu(e.code === "KeyM");
     return;
   }
@@ -403,7 +423,28 @@ function clear(x, z, r, camera = false) {
     if (floorY < base - 0.3) return false;
     return interior.pass(u, d, floorY, r, camera);
   }
-  if (area && (d > 0 || floorY > base + 0.1 || Math.abs(u) > 2.53))
+  if (
+    camera &&
+    u >= cafeEntry.left &&
+    u <= cafeEntry.foot &&
+    -d >= cafeEntry.outer - 0.3 &&
+    pos.z <= cafeEntry.outer - 128
+  )
+    return true;
+  if (
+    u >= cafeEntry.doorLeft &&
+    u <= cafeEntry.turn &&
+    d >= -5.4 &&
+    !interior.pass(u, d, base, r, camera)
+  )
+    return false;
+  const cafeExit =
+    u > cafeEntry.doorLeft + r &&
+    (u < cafeEntry.doorRight - r || (pos.z > -124.53 && -d > 3.47));
+  if (
+    area &&
+    (d > 0 || floorY > base + 0.1 || (Math.abs(u) > 2.53 && !cafeExit))
+  )
     return false;
 
   return (
@@ -425,6 +466,12 @@ function terrain(x, z) {
 
   if (z <= -128 && z >= -146.2 && Math.abs(x + 7) < 23 && floorY >= base - 0.3)
     return interior.elevation(x + 7, -z - 128, floorY);
+  const u = x + 7,
+    v = z + 128;
+  const { left, right, foot, inner, outer } = cafeEntry;
+  if (v >= 0 && v <= inner && u >= cafeEntry.doorLeft && u <= -4.4) return base;
+  if (v >= inner && v <= outer && u >= left && u <= foot)
+    return base * Math.min(1, (foot - u) / (foot - right));
   if (Math.abs(x + 7) > 2.53 || z < -128 || z > -120.25)
     return terraceHeight(x, z);
   return clamp((-120.25 - z) * 0.612, 0, 2.5);
@@ -504,8 +551,7 @@ function move(dt) {
   blob.visible = true;
   yaw += dt * 1.95 * (down("KeyJ") - down("KeyL"));
 
-  let x = down("KeyD", "ArrowRight") - down("KeyA", "ArrowLeft") + stickX,
-    z = down("KeyS", "ArrowDown") - down("KeyW", "ArrowUp") + stickZ;
+  const { x, z } = movementInput();
   const len = Math.hypot(x, z),
     s = Math.sin(yaw),
     c = Math.cos(yaw),
@@ -513,7 +559,13 @@ function move(dt) {
     dz = (c * z - s * x) / Math.max(1, len);
   speed = T.MathUtils.damp(
     speed,
-    len ? (run || down("ShiftLeft", "ShiftRight") ? 5.8 : 2.3) : 0,
+    !len
+      ? 0
+      : punch.active
+        ? 1.15
+        : run || down("ShiftLeft", "ShiftRight")
+          ? 5.8
+          : 2.3,
     12,
     dt,
   );
@@ -554,11 +606,7 @@ function move(dt) {
     0.62,
   );
   let steering = 0;
-  if (punch.active) {
-    const gap = punch.yaw - player.root.rotation.y;
-    player.root.rotation.y +=
-      Math.atan2(Math.sin(gap), Math.cos(gap)) * (1 - Math.exp(-dt * 34));
-  } else if (walking) {
+  if (!punch.active && walking) {
     let a =
       Math.atan2(beforeX - pos.x, beforeZ - pos.z) - player.root.rotation.y;
     const turn = Math.atan2(Math.sin(a), Math.cos(a));
@@ -657,12 +705,34 @@ function surface(x = pos.x, y = pos.y, z = pos.z) {
   if (inAdmin(x, z)) return x < 0.12 ? "carpet" : x < 6 ? "stone" : "tile";
   const u = x + 7,
     d = -z - 128;
+  if (
+    y >= base - 0.3 &&
+    u >= cafeEntry.doorLeft &&
+    u < cafeEntry.turn &&
+    d < 0 &&
+    d > -5.4
+  )
+    return "tile";
   if (y >= base - 0.3 && d >= 0 && Math.abs(u) < 23) {
     if (d > 9.6 && d < 12.4 && Math.abs(u) < 2.5) return "metal";
     if (floorAt(y) >= 6) return "carpet";
     if (floorAt(y) < 4 && interior.stair(u, d)) return "stair";
     return "tile";
   }
+  if (
+    u <= cafeEntry.foot &&
+    u >= cafeEntry.right &&
+    -d >= cafeEntry.inner &&
+    -d <= cafeEntry.outer
+  )
+    return "stair";
+  if (
+    u >= cafeEntry.doorLeft &&
+    u <= cafeEntry.right &&
+    -d >= 0 &&
+    -d <= cafeEntry.inner
+  )
+    return "stone";
   if (Math.abs(u) < 2.53 && z <= -120.25 && z >= -128.5) return "stone";
   if (terraceHeight(x, z) > groundHeight(x, z) + 0.04) return "stone";
   return paved(x, z) ? (z < -94 ? "paving" : "stone") : "grass";

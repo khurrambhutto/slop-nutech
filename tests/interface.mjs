@@ -54,6 +54,16 @@ await browserTest(async (browser, url) => {
   await fits(page);
   await shot(page, "ui-map");
   await key("Escape");
+  assert.equal(await page.locator("dialog").isVisible(), false);
+  await key("Escape");
+  assert.equal(await page.locator("#menu").isVisible(), true);
+  await key("Escape");
+  assert.equal(await page.locator("dialog").isVisible(), false);
+  await page.mouse.click(960, 540);
+  await page.waitForFunction(() => !!document.pointerLockElement);
+  await page.evaluate(() => document.exitPointerLock());
+  await page.locator("#menu").waitFor();
+  await page.locator("#resume").click();
   await key("p");
   await shot(page, "ui-pause");
   check();

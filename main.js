@@ -25,7 +25,8 @@ import {
 } from "./interior";
 import * as T from "three";
 import { createCampus, paint, places, walls, trees } from "./campus";
-import { createStudent, pedestrians } from "./player";
+import { pedestrians } from "./player";
+import { createFriends, characterPicker } from "./friends";
 import { createAudio } from "./audio";
 loadResources();
 const $ = (id) => document.getElementById(id);
@@ -71,7 +72,8 @@ const outsideReady = createCampus(exterior, shadows.receive);
 const atlas = makeAtlas(trees);
 const interior = makeInterior(scene);
 const admin = makeAdmin(scene);
-const player = createStudent(scene, "arjun", 0xffffff, true),
+const friends = createFriends(scene);
+let player = friends[0],
   pos = player.root.position;
 const shadowTexture = paint(64, 64, (c) => {
   let g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -80,7 +82,7 @@ const shadowTexture = paint(64, 64, (c) => {
   c.fillStyle = g;
   c.fillRect(0, 0, 64, 64);
 });
-const walkers = pedestrians(scene, shadowTexture, interior.seats);
+const walkers = pedestrians(scene, shadowTexture, interior.seats, friends);
 const assetsReady = Promise.all([
   outsideReady,
   interior.ready,
@@ -95,7 +97,7 @@ const assetsReady = Promise.all([
 });
 
 const sound = createAudio();
-const punch = makePunch(player, walkers.people, sound, clear);
+let punch = makePunch(player, walkers.people, sound, clear);
 const blob = new T.Mesh(
   new T.PlaneGeometry(1.36, 1),
   new T.MeshBasicMaterial({
@@ -113,7 +115,8 @@ let yaw = 0,
   pitch = 0.038,
   first = false,
   vertical = 0,
-  speed = 0,
+  velocityX = 0,
+  velocityZ = 0,
   stickX = 0,
   stickZ = 0,
   run = false,
@@ -167,10 +170,13 @@ function localRoom() {
   if (inAdmin(pos.x, pos.z)) return adminLocation(pos.x, pos.z);
   return floorY >= base ? roomAt(pos.x + 7, -pos.z - 128, floorY) : null;
 }
+function eyeLevel() {
+  return 1.676 * (player.root.userData.bodyScale || 1);
+}
 function reset() {
   keys.clear();
   drag = null;
-  stickX = stickZ = 0;
+  stickX = stickZ = velocityX = velocityZ = 0;
   run = false;
   $("pad").firstChild.style.transform = "";
 }
@@ -215,7 +221,7 @@ function teleport(i) {
                 : i
                   ? 0.055
                   : 0.063;
-  vertical = speed = 0;
+  vertical = velocityX = velocityZ = 0;
   player.root.rotation.y = a;
   dialog.close();
   reset();
@@ -250,14 +256,51 @@ for (const { floor, label, rooms } of stops.toReversed()) {
   button.onclick = () => chooseFloor(floor);
   $("liftStops").append(button);
 }
-function menu(map = false, lift = false) {
+function chooseFriend(friend) {
+  if (friend !== player) {
+    punch.cancel();
+    walkers.replaceFriend(friend, player);
+    friend.response(1);
+    friend.armView(false);
+    friend.root.position.copy(pos);
+    friend.root.rotation.y = player.root.rotation.y;
+    friend.root.visible = !first;
+    player.root.visible = false;
+    player = friend;
+    pos = player.root.position;
+    punch = makePunch(player, walkers.people, sound, clear);
+  }
+  dialog.close();
+  toast("Playing as " + player.root.name);
+}
+const picker = characterPicker(friends, chooseFriend);
+function openPicker() {
+  if (!picker.ready || climb || interior.riding()) return;
+  menu(false, false, true);
+  picker.open(player);
+}
+$("character").onclick = $("changeCharacter").onclick = openPicker;
+function menu(map = false, lift = false, picking = false) {
   reset();
   document.exitPointerLock?.();
-  dialog.dataset.mode = map ? "atlas" : lift ? "lift" : "menu";
-  const title = map ? "mapTitle" : lift ? "liftTitle" : "menuTitle";
+  dialog.dataset.mode = picking
+    ? "cast"
+    : map
+      ? "atlas"
+      : lift
+        ? "lift"
+        : "menu";
+  const title = picking
+    ? "castTitle"
+    : map
+      ? "mapTitle"
+      : lift
+        ? "liftTitle"
+        : "menuTitle";
   dialog.setAttribute("aria-labelledby", title);
   $("atlas").hidden = !map;
-  $("menu").hidden = map || lift;
+  $("menu").hidden = map || lift || picking;
+  $("cast").hidden = !picking;
   $("lift").hidden = !lift;
   if (lift)
     for (const button of $("liftStops").children)
@@ -303,6 +346,16 @@ function jump() {
 }
 onkeydown = (e) => {
   if (e.repeat) return;
+  if (
+    e.code === "KeyC" &&
+    (!dialog.open ||
+      dialog.dataset.mode === "menu" ||
+      dialog.dataset.mode === "cast")
+  ) {
+    if (dialog.open && dialog.dataset.mode === "cast") dialog.close();
+    else openPicker();
+    return;
+  }
   if (["KeyM", "KeyP"].includes(e.code)) {
     dialog.open ? dialog.close() : menu(e.code === "KeyM");
     return;
@@ -455,12 +508,12 @@ function climbStairs(dt) {
     heading + Math.atan2(Math.sin(diff), Math.cos(diff)) * (1 - enter) + turn;
   pitch = c.up ? 0.07 : -0.34;
   camera.position.copy(pos);
-  camera.position.y += 1.69;
+  camera.position.y += eyeLevel();
   camera.rotation.set(pitch, yaw, 0, "YXZ");
   player.root.rotation.y = yaw;
   player.root.visible = blob.visible = false;
   inLift = sprinting = false;
-  vertical = speed = 0;
+  vertical = velocityX = velocityZ = 0;
   area = localRoom();
   if (
     Math.floor(phase * 24) >
@@ -486,12 +539,12 @@ function move(dt) {
     floorY = liftY;
     pos.y = liftY;
     vertical = 0;
-    speed = 0;
+    velocityX = velocityZ = 0;
     player.root.visible = false;
     player.root.rotation.y = yaw;
     camera.rotation.set(pitch, yaw, 0, "YXZ");
     camera.position.copy(pos);
-    camera.position.y += 1.71;
+    camera.position.y += eyeLevel();
     blob.visible = false;
     inLift = true;
     sprinting = false;
@@ -511,19 +564,37 @@ function move(dt) {
     c = Math.cos(yaw),
     dx = (c * x + s * z) / Math.max(1, len),
     dz = (c * z - s * x) / Math.max(1, len);
-  speed = T.MathUtils.damp(
-    speed,
-    len ? (run || down("ShiftLeft", "ShiftRight") ? 5.8 : 2.3) : 0,
-    12,
-    dt,
-  );
+
+  // Work in world velocity so changing direction or letting go still has a
+  // short braking phase. Keep airborne momentum, including on direction changes.
+  const grounded = pos.y <= terrain(pos.x, pos.z) + 0.01 && vertical <= 0;
   const beforeX = pos.x,
     beforeZ = pos.z;
-  let nx = pos.x + dx * speed * dt,
-    nz = pos.z + dz * speed * dt;
-  const grounded = pos.y <= terrain(pos.x, pos.z) + 0.01 && vertical <= 0;
+  const sprint = run || down("ShiftLeft", "ShiftRight");
+  const pace = sprint ? 5.32 : 1.76;
+  const reversing = dx * velocityX + dz * velocityZ < -0.1;
+  const response = grounded
+    ? !len
+      ? 14
+      : reversing
+        ? 12
+        : sprint
+          ? 6.4
+          : 10.8
+    : len
+      ? 2.8
+      : 0.48;
+  const blend = -Math.expm1(-response * dt);
+  velocityX += (dx * pace - velocityX) * blend;
+  velocityZ += (dz * pace - velocityZ) * blend;
+  if (!len && Math.hypot(velocityX, velocityZ) < 0.035)
+    velocityX = velocityZ = 0;
+  let nx = pos.x + velocityX * dt,
+    nz = pos.z + velocityZ * dt;
   if (clear(nx, pos.z, 0.32)) pos.x = nx;
+  else velocityX = 0;
   if (clear(pos.x, nz, 0.32)) pos.z = nz;
+  else velocityZ = 0;
   const previousFloor = floorY,
     fall = vertical;
   const floor = terrain(pos.x, pos.z);
@@ -545,7 +616,7 @@ function move(dt) {
   pos.y = grounded ? floor : Math.max(floor, pos.y + vertical * dt);
   if (pos.y <= floor) vertical = 0;
   const walking =
-    len > 0 && Math.abs(pos.x - beforeX) + Math.abs(pos.z - beforeZ) > 0.0001;
+    Math.abs(pos.x - beforeX) + Math.abs(pos.z - beforeZ) > 0.0001;
   const travelled = Math.hypot(pos.x - beforeX, pos.z - beforeZ);
   const actualSpeed = travelled / Math.max(dt, 0.001);
   const grade = T.MathUtils.clamp(
@@ -564,9 +635,9 @@ function move(dt) {
     const turn = Math.atan2(Math.sin(a), Math.cos(a));
     steering = turn * 2;
     player.root.rotation.y += T.MathUtils.clamp(
-      turn * (1 - Math.exp(-dt * 15)),
-      -dt * 12,
-      dt * 12,
+      turn * (1 - Math.exp(-dt * (grounded ? 12 : 6))),
+      -dt * (grounded ? 10 : 4),
+      dt * (grounded ? 10 : 4),
     );
   }
   const contact = player.animate(
@@ -597,7 +668,7 @@ function move(dt) {
   camera.rotation.set(pitch, yaw, 0, "YXZ");
   camera.position.copy(pos);
   camera.position.y +=
-    (first ? 1.71 : 1.64) -
+    (first ? eyeLevel() : eyeLevel() - 0.045) -
     bounce +
     tilt * (first ? 0.006 : 0.0025) * Math.sin(headPhase * 2);
   if (!first && !inLift) {
@@ -824,9 +895,14 @@ manager.onProgress = (_, loaded, total) => {
 };
 manager.onLoad = async () => {
   if (!(await assetsReady)) return;
+  await picker.loaded;
   manager.onLoad = manager.onProgress = undefined;
   requestAnimationFrame((now) => {
     tick(now);
-    requestAnimationFrame(() => $("loading").remove());
+    requestAnimationFrame(() => {
+      $("loading").remove();
+      picker.init();
+      openPicker();
+    });
   });
 };

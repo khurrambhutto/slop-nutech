@@ -19,13 +19,14 @@ function asset(path) {
   return [type, read(path).toString("base64")];
 }
 const art = { "/seal.png": asset("seal.png") };
-for (const file of readdirSync(new URL("art/", build), {
-  recursive: true,
-}).sort()) {
-  if (!types[extname(file)]) continue;
-  const path = "art/" + file.split(sep).join("/");
-  art["/" + path] = asset(path);
-}
+for (const folder of ["art/", "friends/"])
+  for (const file of readdirSync(new URL(folder, build), {
+    recursive: true,
+  }).sort()) {
+    if (!types[extname(file)]) continue;
+    const path = folder + file.split(sep).join("/");
+    art["/" + path] = asset(path);
+  }
 const notices = [
   "art/credits.md",
   "../node_modules/three/LICENSE",
@@ -51,6 +52,7 @@ const js = read(jsPath)
   .toString()
   .replace(/<\/script/gi, "<\\/script");
 html = html
+  .replace(/<a id="lineupLink"[^>]*>[^<]*<\/a>/, "")
   .replace(/(?:src|href)="\.\/seal\.png"/g, "data-seal")
   .replace(styles, () => "<style>" + css + "</style>")
   .replace(script, () =>

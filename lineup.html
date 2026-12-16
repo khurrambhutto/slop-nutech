@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Character lineup · NUTECH 360°</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <header>
+      <div class="brand">NUTECH <span>360°</span></div>
+      <a href="./">Play on campus →</a>
+    </header>
+    <main>
+      <div class="tools">
+        <h1>Character lineup</h1>
+        <nav aria-label="Preview mode">
+          <button data-view="idle" aria-pressed="true">Full body</button
+          ><button data-view="faces" aria-pressed="false">Faces</button
+          ><button data-view="walk" aria-pressed="false">Walk</button
+          ><button data-view="run" aria-pressed="false">Run</button>
+        </nav>
+      </div>
+      <div id="scroll">
+        <div id="row">
+          <div id="panel">
+            <div id="loading" role="status">Loading six students…</div>
+          </div>
+          <div id="labels"></div>
+        </div>
+      </div>
+      <footer>
+        <button id="pause">Pause</button>
+        <div class="orbit">
+          <label for="orbit">Rotate</label
+          ><input type="range" id="orbit" min="-180" max="180" value="-5" />
+        </div>
+        <button id="reset">Face front</button>
+      </footer>
+      <p>Heights are estimates. Use Rotate to turn all six together.</p>
+    </main>
+    <script type="module">
+      import { showLineup } from "./lineup.js";
+      import * as T from "three";
+      import { createStudent } from "./player.js";
+      import { loadResources } from "./resources.js";
+      loadResources();
+      const scene = new T.Scene();
+      const capture = location.search.includes("capture");
+      const r = new T.WebGLRenderer({
+        antialias: true,
+        preserveDrawingBuffer: capture,
+      });
+      const names = ["Anas", "Saqlain", "Saqib", "Khurram", "Ali", "Sami"];
+      const friends = names.map((name) =>
+        createStudent(scene, "friends/" + name, 0xffffff, true, "lineup"),
+      );
+      try {
+        await Promise.all(friends.map((f) => f.ready));
+      } catch (error) {
+        document.getElementById("loading").textContent =
+          "Couldn’t load the characters. Check the campus launcher and reload.";
+        throw error;
+      }
+      const key = new T.DirectionalLight(0xfff1de, 2.32),
+        rim = new T.DirectionalLight(0xe2f5ff, 3.12);
+      key.position.set(-3, 4, 4);
+      rim.position.set(2, 3, -3);
+      scene.add(key, rim, new T.HemisphereLight(0xf7fbff, 0xffefdf, 1.66));
+
+      scene.background = new T.Color(0xe0e6df);
+      // Ground the silhouettes on a single baseline, including mid-stride.
+      const pad = document.createElement("canvas");
+      pad.width = 256;
+      pad.height = 64;
+      const ctx = pad.getContext("2d");
+      ctx.scale(4, 1);
+      const shadow = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+      shadow.addColorStop(0, "rgba(21,49,45,.38)");
+      shadow.addColorStop(0.52, "rgba(21,49,45,.19)");
+      shadow.addColorStop(1, "rgba(21,49,45,0)");
+      ctx.fillStyle = shadow;
+      ctx.fillRect(0, 0, 64, 64);
+      const contact = new T.Mesh(
+        new T.PlaneGeometry(0.79, 0.115),
+        new T.MeshBasicMaterial({
+          map: new T.CanvasTexture(pad),
+          transparent: true,
+          depthWrite: false,
+        }),
+      );
+      contact.position.set(0, 0.003, -0.35);
+      scene.add(contact);
+
+      const camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 12);
+      window.testPoses = (speed, angle, focus, phase) => {
+        const w = focus ? 316 : 275,
+          h = focus ? 375 : 522,
+          worldHeight = focus ? 0.441 : 1.988;
+        const half = (0.5 * worldHeight * w) / h;
+        r.setSize(w * 6, h);
+        r.setScissorTest(true);
+        Object.assign(camera, {
+          left: -half,
+          right: half,
+          top: 0.5 * worldHeight,
+          bottom: -0.5 * worldHeight,
+        });
+        camera.updateProjectionMatrix();
+        for (let j = 0; j < 6; j++) {
+          const f = friends[j];
+          for (const actor of friends) actor.root.visible = actor === f;
+          f.root.rotation.y = Math.PI + angle;
+          for (let k = 0; k < (phase ? 35 + 14 * j : 38); k++)
+            f.animate(1 / 60, speed, false);
+          camera.position.set(
+            0,
+            focus ? 1.652 * f.root.userData.bodyScale : 0.934,
+            3,
+          );
+          r.setScissor(j * w, 0, w, h);
+          r.setViewport(j * w, 0, w, h);
+          r.render(scene, camera);
+        }
+        return r.domElement.toDataURL();
+      };
+      window.inspectHeights = () =>
+        friends.map((f) => {
+          const bounds = new T.Box3();
+          f.root.updateMatrixWorld(true);
+
+          f.root.traverse((o) => {
+            if (o.isSkinnedMesh && o.visible) {
+              o.computeBoundingBox();
+              bounds.union(o.boundingBox.clone().applyMatrix4(o.matrixWorld));
+            }
+          });
+          return [
+            f.root.name,
+            bounds.min.y,
+            bounds.max.y,
+            f.root.userData.bodyScale,
+          ];
+        });
+
+      if (capture)
+        window.sampleIdle = (frames = 20) =>
+          Array.from({ length: frames }, () => {
+            for (const f of friends) {
+              f.root.rotation.y = Math.PI;
+              for (let j = 0; j < 24; j++) f.animate(1 / 60, 0, false);
+            }
+            return window.inspectHeights();
+          });
+      if (!capture) showLineup(r, scene, camera, friends);
+    </script>
+  </body>
+</html>

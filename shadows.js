@@ -50,7 +50,7 @@ export function characterShadows(renderer) {
     if (!models.has(player.root)) add(player.root);
     for (const { root, role } of people) {
       if (
-        role === "walker" &&
+        (role === "walker" || role === "friend") &&
         root.visible &&
         !models.has(root) &&
         root.position.distanceToSquared(pos) < 18 * 18

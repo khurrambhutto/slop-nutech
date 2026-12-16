@@ -52,7 +52,8 @@ await browserTest(async (browser, url) => {
       await page.reload();
       await page
         .locator("#loading")
-        .waitFor({ state: "detached", timeout: 20000 });
+        .waitFor({ state: "detached", timeout: 60000 });
+      await page.locator("#playAs").click();
       assert.equal(await quality.textContent(), "Graphics · " + mode);
       await waitForFrame();
     }

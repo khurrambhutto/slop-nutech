@@ -25,6 +25,14 @@
       </div>
     </header>
     <nav>
+      <button
+        id="character"
+        title="Choose character (C)"
+        aria-label="Choose character"
+      >
+        <canvas width="112" height="112"></canvas><span>Saqlain</span>
+        <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></svg>
+      </button>
       <div id="clock">
         <svg viewBox="0 0 24 24" stroke="#ffce44">
           <circle cx="12" cy="12" r="4" fill="#ffce44" />
@@ -89,6 +97,7 @@
         <div class="menuGrid">
           <button id="resume">Resume</button>
           <button id="travel">Campus map</button>
+          <button id="changeCharacter">Choose character</button>
           <button id="view">Switch camera</button>
           <button id="quality">Graphics · Auto</button>
         </div>
@@ -158,6 +167,35 @@
           Step inside a lift in the Academic Block and choose a floor. The
           library spans levels 6 and 7.
         </p>
+      </section>
+      <section id="cast" hidden>
+        <div id="studio">
+          <canvas
+            id="turntable"
+            tabindex="0"
+            aria-label="3D character. Drag or use left and right arrows to rotate."
+          ></canvas>
+          <a id="lineupLink" href="./lineup.html" target="_blank" rel="noopener">Compare all six ↗</a>
+          <div class="studioTools">
+            <button id="turnLeft" aria-label="Rotate left">
+              <svg viewBox="0 0 24 24">
+                <path d="M5 3v6h6 M5 9a8 8 0 1 1 0 7" />
+              </svg>
+            </button>
+            <button id="zoomActor">Full body</button>
+            <button id="gait" title="Preview walk, run or idle">Walk</button>
+            <button id="turnRight" aria-label="Rotate right">
+              <svg viewBox="0 0 24 24">
+                <path d="M19 3v6h-6 M19 9a8 8 0 1 0 0 7" />
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div id="selection">
+          <h1 id="castTitle">Choose your character</h1>
+          <div id="roster" role="group" aria-label="Characters"></div>
+          <button id="playAs"></button>
+        </div>
       </section>
       <section id="lift" hidden>
         <small>Academic Block</small>

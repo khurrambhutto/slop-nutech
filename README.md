@@ -21,6 +21,12 @@ Run `npm run portable` to create `dist/NUTECH-360.html`. Open that one file dire
 
 Press P to select graphics. Auto adjusts resolution in both directions as the load changes. Performance simplifies lighting, High uses the native screen resolution up to 4K, and Ultra supersamples lower resolution displays up to 3840 × 2160. The menu shows the actual rendering resolution. The game saves this preference in the browser.
 
+## Playable characters
+
+Choose Saqlain (the default), Khurram, Ali, Anas, Sami or Saqib. Drag the preview to rotate, switch between close-up and full body, or cycle through walking and running. Press **C** or use the pause menu to change characters at your current location. The other five appear on the main walkway, near the Academic Block, in Friendship Park or on the library floors.
+
+On the web, **Compare all six** opens `lineup.html` in a new tab. Heights are estimates. The single-file offline game includes the picker and all six playable models. The separate lineup page needs the web build.
+
 ## Around campus
 
 The game starts in front of the Academic Block. Hold W to climb the steps and enter through the automatic doors. Use either lift in the atrium, then press E to choose a floor. The map also has shortcuts to rooms and numbered outdoor landmarks.
@@ -49,6 +55,7 @@ The large auditorium has two side stairways to the stage. Its side exits lead to
 | J and L, Q                         | Look left and right, turn around                                               |
 | E                                  | Use the lift, order chai, toggle a projector or interact with the current room |
 | X or click with the mouse captured | Punch once in the facing direction                                             |
+| C                                  | Choose a character                                                             |
 | V                                  | Switch first and third person                                                  |
 | M                                  | Open the map and fast travel                                                   |
 | P                                  | Pause and change graphics                                                      |
@@ -66,6 +73,8 @@ The game includes the generated `public/art/campus/models.glb`. The editable sho
 4. [audience.mjs](assets/source/audience.mjs) creates smaller index buffers for distant audience members. They share the original character textures and vertex data.
 5. [materials.mjs](assets/source/materials.mjs) converts the [source textures](assets/materials) to WebP at their original dimensions. The brick normal map stays in JPEG format to preserve fine surface detail.
 
+The six rigged models in `public/friends/` use the existing Rocketbox skeleton and animation clips. [The generator](scripts/characters/sculpt.mjs) uses the local base model, procedural clothing and precomputed rig deformations. Run `npm run friends:build` to rebuild and recalibrate standing height. This needs Chrome for the calibration step. Edit [proportions.js](proportions.js) to adjust estimated heights. The reference photos and raw face landmarks are not required.
+
 ## Verification
 
 The tests use Chrome with Playwright. They start and stop a development server automatically.
@@ -73,6 +82,8 @@ The tests use Chrome with Playwright. They start and stop a development server a
 ```sh
 npm run build
 npm run test:all
+npm run friends:test
+node tests/friends-check-dist.mjs
 npm run benchmark
 npm run portable
 npm run test:portable

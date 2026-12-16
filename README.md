@@ -2,7 +2,7 @@
 
 Walk around a 3D interpretation of the National University of Technology in Islamabad. The game runs in a WebGL 2 browser with local Three.js assets. The editable asset pipeline uses C++17 and Blender 4.3.
 
-![Academic Block courtyard](docs/courtyard.jpg)
+![Slop NUTECH main menu overlooking the Academic Block](docs/slop-nutech.jpg)
 
 [Play on Cloudflare Pages](https://nutech-campus-roam.pages.dev/)
 

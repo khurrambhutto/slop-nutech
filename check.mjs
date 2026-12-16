@@ -53,7 +53,9 @@ await browserTest(async (browser, url) => {
   assert.equal(await page.locator("#visits").innerText(), "21 / 21 visited");
   await key("Escape");
   await key("p");
+  await page.click("#options");
   await page.locator("#quality").click();
+  await key("Escape");
   await page.locator("#resume").click();
   check();
   console.log(

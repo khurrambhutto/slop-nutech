@@ -536,6 +536,8 @@ export function createAudio() {
     return ctx.decodeAudioData(await response.arrayBuffer());
   }
 
+  let output,
+    volume = 1;
   let impacts,
     lastImpact = -1;
   // ------------------------------------------------------------- set up graph
@@ -568,10 +570,12 @@ export function createAudio() {
       attack: 0.001,
       release: 0.1,
     });
+    output = new GainNode(ctx, { gain: volume });
     master
       .connect(muffle)
       .connect(glue)
       .connect(limiter)
+      .connect(output)
       .connect(ctx.destination);
     dry = new GainNode(ctx);
     dry.connect(master);
@@ -1739,6 +1743,10 @@ export function createAudio() {
 
   // ---------------------------------------------------------------- public
   return {
+    setVolume(value) {
+      volume = clamp(value, 0, 1);
+      output?.gain.setTargetAtTime(volume, now(), 0.02);
+    },
     get muted() {
       return muted;
     },

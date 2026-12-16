@@ -23,8 +23,9 @@ try {
   });
   const p = await ctx.newPage();
   await p.goto(site.resolvedUrls.local[0]);
+  await p.locator("#changeCharacter").click({timeout:60000});
   await p.locator("#playAs").waitFor({ timeout: 60000 });
-  assert.equal(await p.locator("#playAs").textContent(), "Play as Saqlain");
+  assert.equal(await p.locator("#playAs").textContent(), "Play as Khurram");
   await p.screenshot({ path: "screenshots/picker.png" });
   const [tab] = await Promise.all([
     ctx.waitForEvent("page"),

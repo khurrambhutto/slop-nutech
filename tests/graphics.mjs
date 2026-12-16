@@ -40,11 +40,13 @@ await browserTest(async (browser, url) => {
   };
   async function change(mode, dimensions, reload = false) {
     await key("p");
+    await page.click("#options");
     await quality.click();
     assert.equal(await quality.textContent(), "Graphics · " + mode);
     assert.ok(
       (await page.locator("#qualityInfo").textContent()).includes(dimensions),
     );
+    await key("Escape");
     await page.locator("#resume").click();
     await page.waitForTimeout(500);
     await waitForFrame();
@@ -53,7 +55,7 @@ await browserTest(async (browser, url) => {
       await page
         .locator("#loading")
         .waitFor({ state: "detached", timeout: 60000 });
-      await page.locator("#playAs").click();
+      await page.locator("#play").click();
       assert.equal(await quality.textContent(), "Graphics · " + mode);
       await waitForFrame();
     }

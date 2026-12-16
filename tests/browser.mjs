@@ -63,7 +63,10 @@ export async function gamePage(
   }
   await page.goto(url);
   await page.locator("#loading").waitFor({ state: "detached", timeout: 60000 });
-  await page.locator("#playAs").click();
+  assert.ok(await page.locator("#play").isVisible());
+  assert.equal(await page.locator("#cast").isVisible(), false);
+  await page.locator("#play").click();
+  await page.waitForFunction(() => !document.querySelector("dialog").open);
   const key = (k) => page.keyboard.press(k);
   const fast = async (place, indoor = true) => {
     await key("m");

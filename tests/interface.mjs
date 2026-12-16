@@ -27,6 +27,7 @@ await browserTest(async (browser, url) => {
     width: 1920,
     height: 1080,
   });
+  assert.equal(await page.evaluate(() => game.player.root.name), "Khurram");
   await fast("Café");
   await fast("Exam Lab");
   await fast("Atrium");
@@ -66,6 +67,27 @@ await browserTest(async (browser, url) => {
   await page.locator("#resume").click();
   await key("p");
   await shot(page, "ui-pause");
+  await page.click("#options");
+  await page.locator("#volume").press("ArrowLeft");
+  assert.equal(await page.locator("#volume").inputValue(), "95");
+  await key("Escape");
+  assert.ok(await page.locator("#resume").isVisible());
+  await page.click("#travel");
+  await key("Escape");
+  assert.ok(await page.locator("#resume").isVisible());
+  await page.click("#returnHome");
+  assert.equal(await page.locator("#play").innerText(), "Continue");
+  await key("Escape");
+  assert.ok(await page.locator("#play").isVisible());
+  await key("ArrowDown");
+  await key("Enter");
+  await page.locator("#cast").waitFor({ timeout: 5000 });
+  await key("Escape");
+  await page.click("#play");
+  assert.equal(
+    await page.locator("#location strong").innerText(),
+    "Reading Room",
+  );
   check();
   await page.close();
   const second = await gamePage(browser, url, {

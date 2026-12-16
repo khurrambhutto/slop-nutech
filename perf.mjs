@@ -7,6 +7,7 @@ await browserTest(async (browser, url) => {
     hook: !process.env.BASE_URL,
   });
   await key("p");
+  await page.click("#options");
   const desired = process.env.QUALITY || "High";
   const quality = page.locator("#quality");
   for (
@@ -16,6 +17,7 @@ await browserTest(async (browser, url) => {
   )
     await quality.click();
   console.log(await quality.textContent());
+  await key("Escape");
   await page.locator("#resume").click();
   const results = [];
   for (const [selector, name] of [

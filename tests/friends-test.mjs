@@ -2,7 +2,7 @@ import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { browserTest } from "./browser.mjs";
 import assert from "node:assert/strict";
 import { NodeIO } from "@gltf-transform/core";
-const names = ["Saqlain", "Khurram", "Ali", "Anas", "Sami", "Saqib"];
+const names = ["Khurram", "Saqlain", "Ali", "Anas", "Sami", "Saqib"];
 for (const name of names) {
   const doc = await new NodeIO()
     .registerExtensions(ALL_EXTENSIONS)
@@ -78,6 +78,7 @@ await browserTest(async (browser, url) => {
     });
   });
   await page.goto(url);
+  await page.locator("#changeCharacter").click({timeout:60000});
   await page.waitForSelector("#playAs", { timeout: 60000 });
   assert.equal(
     await page.locator("#roster [aria-pressed=true] b").textContent(),
@@ -157,7 +158,7 @@ await browserTest(async (browser, url) => {
   await page.keyboard.press("v");
   assert(await page.evaluate(() => check.first));
   await page.click("#character");
-  await page.locator("#roster button").nth(1).click();
+  await page.locator("#roster button").nth(0).click();
   await page.click("#playAs");
   assert(
     await page.evaluate(

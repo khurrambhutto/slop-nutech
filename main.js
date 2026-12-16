@@ -163,7 +163,7 @@ function use() {
       ? interior.interact(pos.x + 7, -pos.z - 128, floorY)
       : null;
   if (action && !climb && !interior.riding()) {
-    if (action.kind === "lift") return menu(false, true);
+    if (action.kind === "lift") return menu("lift");
     if (action.kind === "spiral") {
       climb = {
         time: 0,
@@ -285,68 +285,172 @@ function chooseFriend(friend) {
     pos = player.root.position;
     punch = makePunch(player, walkers.people, sound, clear, strikeDirection);
   }
-  dialog.close();
+  enterGame();
   toast("Playing as " + player.root.name);
 }
 const picker = characterPicker(friends, chooseFriend);
+let started = false,
+  parentMenu = null;
+function enterGame() {
+  started = true;
+  document.body.classList.remove("front");
+  dialog.close();
+  canvas.focus({ preventScroll: true });
+}
 function openPicker() {
   if (!picker.ready || climb || interior.riding()) return;
-  menu(false, false, true);
+  menu("cast");
   picker.open(player);
 }
-$("character").onclick = $("changeCharacter").onclick = openPicker;
-function menu(map = false, lift = false, picking = false) {
+function menu(mode = "menu", focus) {
   reset();
-  document.exitPointerLock?.();
-  dialog.dataset.mode = picking
-    ? "cast"
-    : map
-      ? "atlas"
-      : lift
-        ? "lift"
-        : "menu";
-  const title = picking
-    ? "castTitle"
-    : map
-      ? "mapTitle"
-      : lift
-        ? "liftTitle"
-        : "menuTitle";
-  dialog.setAttribute("aria-labelledby", title);
-  $("atlas").hidden = !map;
-  $("menu").hidden = map || lift || picking;
-  $("cast").hidden = !picking;
-  $("lift").hidden = !lift;
-  if (lift)
+  if (document.pointerLockElement) document.exitPointerLock();
+  const home = mode === "home",
+    root = home || mode === "menu";
+  parentMenu =
+    !root && dialog.open
+      ? { mode: dialog.dataset.mode, focus: document.activeElement }
+      : null;
+  dialog.dataset.mode = mode;
+  for (const section of dialog.querySelectorAll(":scope > section"))
+    section.hidden = section.id !== (root ? "menu" : mode);
+  $("close").hidden = home;
+  dialog.setAttribute(
+    "aria-labelledby",
+    home
+      ? "menuTitle"
+      : mode === "menu"
+        ? "pausedTitle"
+        : mode === "atlas"
+          ? "mapTitle"
+          : mode + "Title",
+  );
+  if (root) {
+    document.body.classList.toggle("front", home);
+    document.querySelector(".lockup").hidden = !home;
+    $("pausedTitle").hidden = home;
+    $("play").hidden = !home;
+    $("play").querySelector("span").textContent = started ? "Continue" : "Play";
+    for (const id of ["resume", "travel", "returnHome"]) $(id).hidden = home;
+    $("changeCharacter").disabled = !!climb || !!interior.riding();
+    $("menuLocation").textContent = home
+      ? "Islamabad, Pakistan"
+      : $("location").querySelector("strong").textContent;
+  }
+  if (mode === "lift")
     for (const button of $("liftStops").children)
       button.disabled = Number(button.dataset.floor) === floorAt(floorY);
-  if (map) {
+  if (mode === "atlas") {
     travel.reset();
     drawMap(true);
   }
-  dialog.showModal();
+  if (mode === "settings") refreshSettings();
+  if (!dialog.open) {
+    dialog.showModal();
+    sound.pause(true);
+  }
   dialog.scrollTop = 0;
-  sound.pause(true);
+  (
+    focus ||
+    dialog.querySelector(
+      "section:not([hidden]) button:not([disabled]):not([hidden])",
+    )
+  )?.focus({ preventScroll: true });
 }
-dialog.addEventListener("close", () => sound.pause(false));
-dialog.addEventListener(
-  "click",
-  (e) => e.target.closest("button") && sound.click(),
-);
-$("map").onclick = $("travel").onclick = () => menu(true);
+function back() {
+  if (parentMenu) menu(parentMenu.mode, parentMenu.focus);
+  else if (dialog.dataset.mode !== "home") dialog.close();
+}
+dialog.oncancel = (e) => {
+  e.preventDefault();
+  back();
+};
+dialog.addEventListener("close", () => {
+  if (!dialog.open) sound.pause(false);
+});
+dialog.addEventListener("click", (e) => {
+  if (e.target.closest("button")) sound.click();
+});
+$("character").onclick = $("changeCharacter").onclick = openPicker;
+$("map").onclick = $("travel").onclick = () => menu("atlas");
 $("pause").onclick = () => menu();
-$("close").onclick = $("resume").onclick = () => dialog.close();
+$("options").onclick = () => menu("settings");
+$("instructions").onclick = () => menu("controls");
+$("returnHome").onclick = () => menu("home");
+$("close").onclick = back;
+for (const button of document.querySelectorAll(".back")) button.onclick = back;
+$("play").onclick = $("resume").onclick = enterGame;
+document.querySelector(".menuList").onpointermove = (e) => {
+  if (e.pointerType === "mouse")
+    e.target.closest("button")?.focus({ preventScroll: true });
+};
+canvas.tabIndex = -1;
 function cameraMode() {
   first = !first;
   player.root.visible = !first;
   player.armView(false);
-  toast(first ? "First person" : "Third person");
+  if (!dialog.open) toast(first ? "First person" : "Third person");
+  refreshSettings();
 }
-$("camera").onclick = cameraMode;
-$("view").onclick = () => {
-  cameraMode();
-  dialog.close();
+$("camera").onclick = $("view").onclick = cameraMode;
+function toggleFullscreen() {
+  const toggle = document.fullscreenElement
+    ? document.exitFullscreen()
+    : document.documentElement.requestFullscreen?.();
+  toggle?.catch(() => {
+    $("fullscreen").textContent = "Fullscreen unavailable";
+    toast("Fullscreen unavailable");
+  });
+}
+function preference(key, fallback) {
+  try {
+    return localStorage.getItem("nutech-" + key) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+function saveSetting(key, value) {
+  try {
+    localStorage.setItem("nutech-" + key, value);
+  } catch {}
+}
+function refreshSettings() {
+  $("fullscreen").hidden = !document.fullscreenEnabled;
+  $("fullscreen").textContent =
+    "Fullscreen · " + (document.fullscreenElement ? "On" : "Off");
+  $("view").textContent =
+    "Camera · " + (first ? "First person" : "Third person");
+  $("hints").textContent =
+    "Control hints · " +
+    (document.body.classList.contains("noHints") ? "Off" : "On");
+  $("mute").textContent = "Sound · " + (sound.muted ? "Off" : "On");
+}
+document.addEventListener("fullscreenchange", refreshSettings);
+$("fullscreen").onclick = toggleFullscreen;
+document.body.classList.toggle("noHints", preference("hints", "on") === "off");
+$("hints").onclick = () => {
+  saveSetting(
+    "hints",
+    document.body.classList.toggle("noHints") ? "off" : "on",
+  );
+  refreshSettings();
 };
+let sensitivity = 1;
+for (const id of ["volume", "sensitivity"]) {
+  const input = $(id);
+  input.value = preference(id, "100");
+  function apply() {
+    const fraction = Number(input.value) / 100;
+    input.previousElementSibling.value = input.value + "%";
+    if (id === "volume") sound.setVolume(fraction);
+    else sensitivity = fraction;
+  }
+  input.oninput = () => {
+    apply();
+    saveSetting(id, input.value);
+  };
+  apply();
+}
 function jump() {
   if (climb) return;
   if (
@@ -365,37 +469,68 @@ document.addEventListener("pointerlockchange", () => {
 });
 onkeydown = (e) => {
   if (e.code === "Escape") e.preventDefault();
-  if (e.repeat) return;
-  if (
-    e.code === "KeyC" &&
-    (!dialog.open ||
-      dialog.dataset.mode === "menu" ||
-      dialog.dataset.mode === "cast")
-  ) {
-    if (dialog.open && dialog.dataset.mode === "cast") dialog.close();
-    else openPicker();
+  if (e.repeat && !(dialog.open && ["ArrowDown", "ArrowUp"].includes(e.code)))
     return;
-  }
-  if (["KeyM", "KeyP", "Escape"].includes(e.code)) {
-    dialog.open ? dialog.close() : menu(e.code === "KeyM");
-    return;
-  }
+  if (!picker.ready) return;
   if (dialog.open) {
+    const mode = dialog.dataset.mode;
+    if (
+      e.code === "Escape" ||
+      (e.code === "KeyP" && mode === "menu") ||
+      (e.code === "KeyM" && mode === "atlas") ||
+      (e.code === "KeyC" && mode === "cast")
+    )
+      return back();
+    if (mode === "home" || mode === "menu") {
+      if (e.code === "KeyC") return openPicker();
+      if (e.code === "KeyM" && mode === "menu") return menu("atlas");
+    }
+    if (
+      e.target.closest?.("#roster") &&
+      ["ArrowLeft", "ArrowRight", "ArrowDown", "ArrowUp"].includes(e.code)
+    ) {
+      e.preventDefault();
+      const choices = [...$("roster").children];
+      const shift = { ArrowLeft: -1, ArrowRight: 1, ArrowDown: 3, ArrowUp: -3 }[
+        e.code
+      ];
+      const next =
+        choices[
+          (choices.indexOf(e.target) + shift + choices.length) % choices.length
+        ];
+      next.focus();
+      next.click();
+      return;
+    }
+    if (
+      ["ArrowDown", "ArrowUp"].includes(e.code) &&
+      e.target.tagName !== "CANVAS"
+    ) {
+      const items = [
+        ...dialog.querySelectorAll(
+          "section button:not(:disabled), section input, section a",
+        ),
+      ].filter((el) => el.getClientRects().length);
+      const index = items.indexOf(document.activeElement);
+      e.preventDefault();
+      items[
+        (index + (e.code === "ArrowUp" ? -1 : 1) + items.length) % items.length
+      ]?.focus();
+      return;
+    }
     if (!$("lift").hidden && /^[01467gG]$/.test(e.key))
       chooseFloor(Number(e.key) || 0);
     return;
   }
+  if (e.code === "KeyC") return openPicker();
+  if (["KeyP", "KeyM", "Escape"].includes(e.code))
+    return menu(e.code === "KeyM" ? "atlas" : "menu");
   if (climb || interior.riding()) return;
   if (e.code === "Space") {
     e.preventDefault();
     jump();
   }
-  if (e.code === "KeyF") {
-    const toggle = document.fullscreenElement
-      ? document.exitFullscreen()
-      : document.documentElement.requestFullscreen?.();
-    toggle?.catch(() => toast("Fullscreen unavailable"));
-  }
+  if (e.code === "KeyF") toggleFullscreen();
   if (e.code === "KeyV") cameraMode();
   if (e.code === "KeyE") use();
   if (e.code === "KeyX") strike();
@@ -405,6 +540,9 @@ onkeydown = (e) => {
 };
 onkeyup = (e) => keys.delete(e.code);
 onblur = reset;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && started && !dialog.open) menu();
+});
 canvas.onpointerdown = (e) => {
   if (
     e.pointerType === "mouse" &&
@@ -427,8 +565,8 @@ canvas.onpointermove = (e) => {
     dx = e.movementX;
     dy = e.movementY;
   }
-  yaw -= dx * 0.0036;
-  pitch = clamp(pitch - dy * 0.003, -1.12, first ? 1.18 : 0.37);
+  yaw -= dx * 0.0036 * sensitivity;
+  pitch = clamp(pitch - dy * 0.003 * sensitivity, -1.12, first ? 1.18 : 0.37);
 };
 canvas.onpointerup = canvas.onpointercancel = () => (drag = null);
 canvas.onclick = (e) => {
@@ -818,13 +956,14 @@ function showSound() {
     sound.muted ? "m16 10 5 5m0-5-5 5" : "M16 9q3 3 0 6m3-9q6 6 0 12",
   );
 }
-$("sound").onclick = () => {
+$("mute").onclick = $("sound").onclick = () => {
   soundChosen = true;
   sound.setMuted(!sound.muted);
   try {
     localStorage.setItem("nutech-sound", sound.muted ? "off" : "on");
   } catch {}
   showSound();
+  refreshSettings();
 };
 function wake(e) {
   if (soundChosen || e.target?.closest?.("#sound")) return;
@@ -953,6 +1092,7 @@ function tick(now) {
   drawScene(scene, quality.effects, quality.mode);
   if (elapsed > 2) quality.sample(frameTime);
 }
+menu("home");
 const manager = T.DefaultLoadingManager;
 manager.onProgress = (_, loaded, total) => {
   document.querySelector("#loading progress").value = loaded / total;
@@ -964,9 +1104,10 @@ manager.onLoad = async () => {
   requestAnimationFrame((now) => {
     tick(now);
     requestAnimationFrame(() => {
-      $("loading").remove();
       picker.init();
-      openPicker();
+      $("loading").remove();
+      document.querySelector(".menuList").hidden = false;
+      $("play").focus({ preventScroll: true });
     });
   });
 };

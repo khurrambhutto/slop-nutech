@@ -294,7 +294,7 @@ kbd:last-child {
   }
 }
 [hidden] {
-  display: none;
+  display: none !important;
 }
 #interact {
   position: fixed;
@@ -308,22 +308,6 @@ kbd:last-child {
 }
 .cinematic :is(header, nav, aside, #radar, #touch, #toast, #interact) {
   display: none;
-}
-#loading {
-  position: fixed;
-  inset: 0;
-  z-index: 5;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 18px;
-  background: radial-gradient(ellipse at center, #203c47, #101c29);
-}
-#loading progress {
-  width: 200px;
-  height: 6px;
-  accent-color: var(--gold);
 }
 /* Pause, lift and travel share the same type hierarchy and controls. */
 dialog {
@@ -413,27 +397,6 @@ button:focus-visible {
   width: 18px;
   height: 18px;
 }
-.menuGrid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 9px;
-}
-.menuGrid #resume {
-  background: #105b55;
-  color: #fff;
-}
-.menuGrid #resume:hover {
-  background: #24726b;
-}
-.menuGrid #travel {
-  background: #fae4ab;
-}
-.menuGrid #travel:hover {
-  background: #ffdc81;
-}
-.menuGrid button {
-  font-size: 13px;
-}
 dialog p {
   font-size: 13px;
   line-height: 1.6;
@@ -470,12 +433,6 @@ dialog p {
 }
 .mobileHelp {
   display: none;
-}
-.tip {
-  margin-top: 14px;
-  padding: 11px 15px;
-  background: #e2ebe4;
-  border-radius: 8px;
 }
 #liftStops {
   display: grid;
@@ -783,9 +740,6 @@ dialog[data-mode="atlas"] {
   #interact {
     bottom: 150px;
   }
-  .menuGrid {
-    grid-template-columns: 1fr;
-  }
   .guide dl {
     gap: 8px 12px;
   }
@@ -917,9 +871,6 @@ dialog[data-mode="atlas"] {
 #character svg {
   width: 15px;
   height: 15px;
-}
-#changeCharacter {
-  grid-column: 1/-1;
 }
 dialog[data-mode="cast"] {
   width: min(966px, 95vw);
@@ -1193,21 +1144,445 @@ dialog[data-mode="cast"] {
   }
 }
 
-#gait{width:64px}
-@media(max-width:720px),(max-height:540px){#gait{width:48px}#zoomActor{width:76px}.studioTools{gap:4px}.studioTools button{font-size:12px}}
+#gait {
+  width: 64px;
+}
+@media (max-width: 720px), (max-height: 540px) {
+  #gait {
+    width: 48px;
+  }
+  #zoomActor {
+    width: 76px;
+  }
+  .studioTools {
+    gap: 4px;
+  }
+  .studioTools button {
+    font-size: 12px;
+  }
+}
 
 #lineupLink {
-  position:absolute;
-  top:16px;
-  left:16px;
-  padding:8px 12px;
-  font:600 13px Inter,sans-serif;
-  color:#103b38;
-  background:#fffef4ea;
-  text-decoration:none;
-  border-radius:20px;
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  padding: 8px 12px;
+  font:
+    600 13px Inter,
+    sans-serif;
+  color: #103b38;
+  background: #fffef4ea;
+  text-decoration: none;
+  border-radius: 20px;
 }
-#lineupLink:hover, #lineupLink:focus-visible {background:#ffda79}
-@media(max-width:720px),(max-height:540px){
-  #lineupLink {top:8px;left:8px;padding:6px 8px;font-size:11px}
+#lineupLink:hover,
+#lineupLink:focus-visible {
+  background: #ffda79;
+}
+@media (max-width: 720px), (max-height: 540px) {
+  #lineupLink {
+    top: 8px;
+    left: 8px;
+    padding: 6px 8px;
+    font-size: 11px;
+  }
+}
+
+/* Title and pause share a single, controller-sized action list. */
+#scenery {
+  display: none;
+}
+.front #scenery {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  background: #142a34 url("./assets/title.webp") 64% center/cover no-repeat;
+}
+.front #scenery:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(
+      90deg,
+      #05171ffc 0%,
+      #081c26cf 24%,
+      #06192153 53%,
+      transparent 85%
+    ),
+    linear-gradient(0deg, #02141cc9, transparent 32%, #1126341a);
+}
+body.front {
+  background: #081c26;
+}
+.noHints aside {
+  display: none;
+}
+dialog:is([data-mode="home"], [data-mode="menu"]) {
+  width: 100vw;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  border-radius: 0;
+  color: #fffaf0;
+  background: transparent;
+  --inset: clamp(30px, 7.5vw, 156px);
+}
+dialog[data-mode="home"]::backdrop {
+  background: transparent;
+  backdrop-filter: none;
+}
+dialog[data-mode="menu"]::backdrop {
+  background:
+    linear-gradient(90deg, #061923f7 2%, #0a202bc4 32%, #07192360 85%),
+    linear-gradient(0deg, #051721aa, transparent 36%);
+  backdrop-filter: blur(5px);
+}
+#menu:not([hidden]) {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 6dvh var(--inset) 11dvh;
+  position: relative;
+  gap: clamp(28px, 6dvh, 76px);
+}
+.lockup {
+  width: max-content;
+  transform: skewX(-6deg);
+  transform-origin: bottom left;
+}
+#menuTitle,
+#pausedTitle {
+  font:
+    800 clamp(64px, min(8.5vw, 14.5dvh), 154px)/0.92 "Barlow Condensed",
+    sans-serif;
+  letter-spacing: -0.035em;
+  margin: 0;
+  white-space: nowrap;
+  text-transform: uppercase;
+}
+#menuTitle em {
+  color: var(--gold);
+  font-style: normal;
+  margin-left: -0.05em;
+}
+.subtitle {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+  margin-top: 1.5dvh;
+  font: 700 clamp(15px, min(1.65vw, 3dvh), 31px)/1.2 "Barlow Condensed";
+  text-transform: uppercase;
+  letter-spacing: 0.38em;
+}
+.subtitle:before,
+.subtitle:after {
+  content: "";
+  height: 2px;
+  flex: 1;
+  background: #ffda79;
+}
+#pausedTitle {
+  font-size: clamp(52px, 10dvh, 100px);
+  transform: skewX(-6deg);
+}
+#loading,
+.menuList {
+  width: clamp(280px, 27vw, 430px);
+  display: grid;
+  gap: 6px;
+}
+#loading {
+  gap: 16px;
+  height: clamp(208px, 29dvh, 310px);
+  align-content: center;
+  color: #fff;
+}
+#loading progress {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--gold);
+}
+.menuList button {
+  position: relative;
+  justify-content: flex-start;
+  gap: 18px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  font: 700 clamp(22px, 3.35dvh, 34px)/1 "Barlow Condensed";
+  letter-spacing: 0.01em;
+  color: #fff;
+  padding: 0 22px;
+  height: clamp(46px, 7dvh, 75px);
+  transition: transform 0.15s;
+}
+.menuList svg {
+  width: 0.9em;
+  height: 0.9em;
+  stroke-width: 1.75;
+}
+.menuList button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.menuList button:focus:enabled,
+.menuList:not(:focus-within) button:is(#play, #resume) {
+  color: #0d252c;
+  background: linear-gradient(100deg, #ffda79 0%, #ffcb56 100%);
+  outline: 0;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 13px) 100%, 0 100%);
+  transform: translateX(5px);
+}
+.menuList button:focus:after {
+  content: "";
+  margin-left: auto;
+  margin-right: 10px;
+  width: 9px;
+  height: 9px;
+  border: solid currentColor;
+  border-width: 2px 2px 0 0;
+  transform: rotate(45deg);
+}
+#menu footer {
+  position: absolute;
+  bottom: 4dvh;
+  left: var(--inset);
+  right: var(--inset);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: #f9faf5;
+  font-size: 13px;
+  text-shadow: 0 1px 4px #000;
+}
+#menu footer span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#menu footer kbd {
+  margin: 0 3px 0 0;
+  padding: 4px 6px;
+  background: #06141f69;
+}
+#menu footer kbd:last-child {
+  margin-left: 16px;
+}
+.place svg {
+  color: var(--gold);
+  width: 17px;
+}
+dialog:not([data-mode="home"], [data-mode="menu"]) {
+  --paper: #102630;
+  --ink: #fffaf0;
+  --rule: #ffffff26;
+  border-radius: 12px;
+  background: var(--paper);
+  border: 1px solid #e3f3ff2b;
+  color: var(--ink);
+  box-shadow: 0 25px 80px #020b12a8;
+}
+dialog:not([data-mode="home"], [data-mode="menu"])::backdrop {
+  background: #04131dc2;
+  backdrop-filter: blur(8px);
+}
+dialog:not([data-mode="home"], [data-mode="menu"])
+  button:not(#playAs, .studioTools button, #close):not(
+    [aria-pressed="true"]
+  ):not(:disabled) {
+  background: #ffffff0c;
+  color: var(--ink);
+  border-radius: 6px;
+  border-color: var(--rule);
+}
+dialog:not([data-mode="home"], [data-mode="menu"])
+  button:not(#playAs, .studioTools button):is(
+    :hover,
+    :focus-visible,
+    .pointed
+  ):enabled {
+  background: #ffffff20;
+  border-color: var(--gold);
+}
+dialog :is(h3, small),
+.mapSheet small {
+  color: var(--gold);
+}
+dialog p,
+#liftStops small,
+.progress #visits,
+#roster span,
+.visited:not([hidden]) {
+  color: #c6d7da;
+}
+dialog #close {
+  background: #102630;
+  color: #fff;
+}
+.guide dd,
+.pin,
+#liftStops b {
+  color: #ffe3a2;
+  background: #29434a;
+  border-radius: 4px;
+}
+.directory button[aria-current] .pin,
+#visitBar {
+  background: var(--gold);
+  color: #112831;
+}
+#roster button[aria-pressed="true"] {
+  background: #255254;
+  border-color: var(--gold);
+}
+#playAs,
+dialog .back {
+  color: #102630;
+  border-radius: 6px;
+}
+dialog[data-mode="controls"],
+dialog[data-mode="settings"] {
+  width: min(560px, 94vw);
+}
+.preferences {
+  display: grid;
+  gap: 7px;
+}
+.preferences button,
+.preferences label {
+  justify-content: space-between;
+  padding: 0 16px;
+  font-size: 14px;
+}
+.preferences button:after {
+  content: "›";
+  color: var(--gold);
+  font-size: 24px;
+}
+#qualityInfo {
+  text-align: left;
+  margin: 0 15px 9px;
+}
+.preferences label {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  margin-top: 9px;
+}
+.preferences output {
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+.preferences input {
+  grid-column: 1/-1;
+  width: 100%;
+  accent-color: var(--gold);
+  touch-action: none;
+  cursor: pointer;
+  margin: 0;
+}
+dialog .back {
+  width: 100%;
+  margin-top: 22px;
+}
+.guide dl {
+  gap: 14px 20px;
+}
+.guide dl div {
+  gap: 5px;
+  font-size: 13px;
+}
+.guide dd {
+  white-space: nowrap;
+}
+@media (max-width: 650px) {
+  #menuTitle {
+    font-size: 15vw;
+  }
+  .subtitle {
+    font-size: 4vw;
+  }
+  .menuList,
+  #loading {
+    width: min(76vw, 330px);
+  }
+  .front #scenery {
+    background-position: 72% center;
+  }
+  .front #scenery:before {
+    background:
+      linear-gradient(90deg, #051822dc, #05182240),
+      linear-gradient(0deg, #051822dc, transparent);
+  }
+  #menu footer .keyHints {
+    display: none;
+  }
+  .guide dl {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+}
+@media (pointer: coarse) {
+  #menu footer .keyHints {
+    display: none;
+  }
+}
+@media (max-height: 590px) {
+  #menu:not([hidden]) {
+    padding-block: 5dvh;
+    gap: 5dvh;
+  }
+  #menu footer {
+    display: none;
+  }
+  #menuTitle {
+    font-size: min(16dvh, 14vw);
+  }
+  #pausedTitle {
+    font-size: 12dvh;
+  }
+  .subtitle {
+    font-size: 4dvh;
+  }
+  .menuList {
+    gap: 2px;
+  }
+  .menuList button {
+    height: clamp(38px, 11dvh, 54px);
+    font-size: clamp(18px, 5dvh, 25px);
+  }
+  #loading {
+    height: 42dvh;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .menuList button {
+    transition: none;
+  }
+}
+
+#world:focus {
+  outline: none;
+}
+.menuList button:hover:enabled:not(:focus) {
+  background: #ffffff17;
+  color: white;
+}
+@media (max-height: 440px) and (orientation: landscape) {
+  dialog[data-mode="menu"] .menuList {
+    grid-template-columns: 1fr 1fr;
+    width: min(550px, 85vw);
+  }
+  dialog[data-mode="menu"] .menuList button {
+    gap: 10px;
+    padding-inline: 12px;
+  }
 }

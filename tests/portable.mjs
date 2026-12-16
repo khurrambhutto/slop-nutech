@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { browserTest, gamePage } from "./browser.mjs";
-const file = new URL("../dist/NUTECH-360.html", import.meta.url);
+const file = new URL("../dist/Slop-NUTECH.html", import.meta.url);
 await browserTest(async (browser, url) => {
   const { page, fast, key, check } = await gamePage(browser, url);
   const checkFrame = async () => {

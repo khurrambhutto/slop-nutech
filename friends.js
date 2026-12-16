@@ -9,8 +9,8 @@ import { base, level } from "./floors";
 
 // World positions for outdoor arrivals and local coordinates inside the library.
 const homes = [
-  ["Saqlain", "Main Walkway", -60.5, -39.5, 1.8],
   ["Khurram", "Academic Block", -10.85, -99.2, -2.68],
+  ["Saqlain", "Main Walkway", -60.5, -39.5, 1.8],
   ["Ali", "Library · 6", -14.8, 5.5, -2.05, 6],
   ["Anas", "Friendship Park", 16.7, -18.6, 0.2],
   ["Sami", "Reading Room · 7", -12.65, 5.34, -1.96, 7],
@@ -28,6 +28,8 @@ export function createFriends(scene) {
         ? new T.Vector3(x - 7, base + level * floor + 0.012, -128 - z)
         : new T.Vector3(x, groundHeight(x, z) + 0.014, z),
     };
+    actor.root.position.copy(actor.home.position);
+    actor.root.rotation.y = yaw;
     return actor;
   });
 }

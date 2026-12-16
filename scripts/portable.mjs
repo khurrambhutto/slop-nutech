@@ -67,9 +67,9 @@ html = html
   );
 if (/<(?:script|img|link) [^>]*(?:src|href)="/i.test(html))
   throw new Error("Unexpected external resource");
-writeFileSync(new URL("NUTECH-360.html", build), html);
+writeFileSync(new URL("Slop-NUTECH.html", build), html);
 console.log(
-  "Wrote dist/NUTECH-360.html (" +
+  "Wrote dist/Slop-NUTECH.html (" +
     (Buffer.byteLength(html) / 1048576).toFixed(1) +
     " MiB)",
 );

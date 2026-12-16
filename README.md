@@ -1,4 +1,4 @@
-# NUTECH 360°
+# Slop NUTECH
 
 Walk around a 3D interpretation of the National University of Technology in Islamabad. The game runs in a WebGL 2 browser with local Three.js assets. The editable asset pipeline uses C++17 and Blender 4.3.
 
@@ -17,13 +17,15 @@ npm start
 
 Open the URL printed by Vite. Build the static site with `npm run build`. The files in `dist/` are ready for a web server. Hardware acceleration is recommended.
 
-Run `npm run portable` to create `dist/NUTECH-360.html`. Open that one file directly in Chrome or Edge to play offline. It includes the models, fonts, textures and game code. A normal site build clears this file, so run the portable command last.
+Run `npm run portable` to create `dist/Slop-NUTECH.html`. Open that one file directly in Chrome or Edge to play offline. It includes the models, fonts, textures and game code. A normal site build clears this file, so run the portable command last.
 
-Press P to select graphics. Auto adjusts resolution in both directions as the load changes. Performance simplifies lighting, High uses the native screen resolution up to 4K, and Ultra supersamples lower resolution displays up to 3840 × 2160. The menu shows the actual rendering resolution. The game saves this preference in the browser.
+Choose **Play** to enter the campus directly, or **Characters** to pick a friend first. Use the arrow keys and Enter to navigate. Escape takes you back or pauses play. Returning to the main menu preserves your position until you reload.
+
+Open **Settings** from the main or pause menu to adjust sound, volume, camera, look sensitivity, control hints, fullscreen and graphics. Auto adjusts resolution in both directions as the load changes. Performance simplifies lighting, High uses the native screen resolution up to 4K, and Ultra supersamples lower resolution displays up to 3840 × 2160. The menu shows the actual rendering resolution. The game saves this preference in the browser.
 
 ## Playable characters
 
-Choose Saqlain (the default), Khurram, Ali, Anas, Sami or Saqib. Drag the preview to rotate, switch between close-up and full body, or cycle through walking and running. Press **C** or use the pause menu to change characters at your current location. The other five appear on the main walkway, near the Academic Block, in Friendship Park or on the library floors.
+You start as Khurram. You can also play as Saqlain, Ali, Anas, Sami or Saqib. Drag the preview to rotate, switch between close-up and full body, or cycle through walking and running. Press **C** or use the pause menu to change characters at your current location. The other five appear on the main walkway, near the Academic Block, in Friendship Park or on the library floors.
 
 On the web, **Compare all six** opens `lineup.html` in a new tab. Heights are estimates. The single-file offline game includes the picker and all six playable models. The separate lineup page needs the web build.
 
@@ -101,8 +103,9 @@ Cloudflare Pages builds `main` from [khurrambhutto/virtual-nutech](https://githu
 
 This is an artistic reconstruction, with approximate footprints, heights, paths and interiors. The Admin Block and Academic Block are enterable. Other buildings are exterior landmarks. The lift stops represent the playable levels. Exam content, projections, furniture placement and connecting corridors are illustrative.
 
-- The [NUTECH tour](https://razee4315.github.io/nutech-tour/), [Google Maps satellite view](https://www.google.com/maps/@33.626035,73.01164,221m/data=!3m1!1e3) and [NUTECH orientation slides, page 73](https://nutech.edu.pk/wp-content/uploads/2023/10/NUTECH-Orientation-27-9-2023.pdf#page=73) informed the relative positions of buildings and walkways. The in-game map is drawn from local layout coordinates. The café, library floors, exam and auditorium reflect the supplied corrections and reference images.
-- [NUTECH Islamabad](https://nutech.edu.pk/) supplied the university seal. The [campus virtual tour](https://razee4315.github.io/nutech-tour/) informed the architecture and supplied the outdoor window reflection. The [university prospectus](https://nutech.edu.pk/files/Prospectus.pdf#page=92) provided library references. The game contains no panoramic room viewer. Check permissions for institutional photography and marks before public redistribution.
+- We used the [360° tour of NUTECH](https://razee4315.github.io/nutech-tour/) by the startup **Viylsa** to recreate the campus layout and architecture. The tour also supplied the outdoor window reflection.
+- [Google Maps satellite view](https://www.google.com/maps/@33.626035,73.01164,221m/data=!3m1!1e3) and [NUTECH orientation slides, page 73](https://nutech.edu.pk/wp-content/uploads/2023/10/NUTECH-Orientation-27-9-2023.pdf#page=73) informed the relative positions of buildings and walkways. The in-game map is drawn from local layout coordinates. The café, library floors, exam and auditorium reflect the supplied corrections and reference images.
+- [NUTECH Islamabad](https://nutech.edu.pk/) supplied the university seal. The [university prospectus](https://nutech.edu.pk/files/Prospectus.pdf#page=92) provided library references. The game contains no panoramic room viewer. Check permissions for institutional photography and marks before public redistribution.
 - [Avatar Studio by Rohit Biradar](https://github.com/memoriesrohit/avatar-studio) provided the Blender-converted Microsoft Rocketbox characters and motion capture. The models are trimmed for local gameplay. See public/art/credits.md for the MIT notice.
 - [Poly Haven](https://polyhaven.com/) CC0 assets include Asphalt 02 and 04, Brick Wall 003, Herringbone Pavement 03, Jacaranda Tree foliage and bark, Leafy Grass, Kloppenheim 06 Pure Sky, Fine Grained Wood, Marble 01 and Terrazzo Tiles.
 - See [recording credits](public/art/credits.md#sound-recordings) for audio sources and licenses.

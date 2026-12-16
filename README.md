@@ -97,7 +97,7 @@ The test suite covers all map destinations, connected walking routes, both lifts
 
 ## Deployment
 
-Cloudflare Pages builds `main` from [khurrambhutto/virtual-nutech](https://github.com/khurrambhutto/virtual-nutech). The project is `nutech-campus-roam`. The build runs `npm run build` at the repository root and serves `dist`. All production models are checked in, so the host does not need Blender or a C++ compiler.
+Cloudflare Pages builds `main` from [khurrambhutto/slop-nutech](https://github.com/khurrambhutto/slop-nutech). The project is `nutech-campus-roam`. The build runs `npm run build` at the repository root and serves `dist`. All production models are checked in, so the host does not need Blender or a C++ compiler.
 
 ## Reconstruction and credits
 

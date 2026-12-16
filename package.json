@@ -8,6 +8,8 @@
     "dev": "vite",
     "build": "vite build",
     "benchmark": "node perf.mjs",
+    "friends:build": "node scripts/characters/sculpt.mjs && node tests/friends-standing.mjs --write",
+    "friends:test": "node tests/friends-check-portraits.mjs && node tests/friends-standing.mjs && node tests/friends-check-lineup.mjs && node tests/friends-gait-test.mjs && node tests/friends-test.mjs",
     "test:routes": "node route.mjs",
     "assets": "bash assets/source/build.sh",
     "test:exam": "node tests/exam.mjs",
@@ -17,7 +19,7 @@
     "test:campus": "node tests/campus.mjs",
     "test:interface": "node tests/interface.mjs",
     "test:graphics": "node tests/graphics.mjs",
-    "portable": "npm run build && node scripts/portable.mjs",
+    "portable": "npm run build -- --mode portable && node scripts/portable.mjs",
     "test:portable": "node tests/portable.mjs",
     "test:auditorium": "node tests/auditorium.mjs"
   },

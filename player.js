@@ -1,3 +1,5 @@
+import { expression } from "./expression";
+import { fitStudent } from "./proportions";
 import { makeAudience } from "./audience";
 import { base, level } from "./floors";
 import { stations, patrol } from "./exam";
@@ -10,9 +12,14 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 const loader = new GLTFLoader(),
   models = new Map();
-function model(name) {
+export function model(name) {
   if (!models.has(name))
-    models.set(name, loader.loadAsync("/art/" + name + ".glb"));
+    models.set(
+      name,
+      loader.loadAsync(
+        (name.startsWith("friends/") ? "/" : "/art/") + name + ".glb",
+      ),
+    );
   return models.get(name);
 }
 export function createStudent(
@@ -26,6 +33,7 @@ export function createStudent(
   scene.add(root);
   let drive,
     rig,
+    facial,
     showArms,
     reaction,
     mixer,
@@ -35,6 +43,11 @@ export function createStudent(
     moving = false;
   const ready = model(name).then(async (gltf) => {
     const actor = clone(gltf.scene);
+    if (controlled) {
+      root.name = name.split("/").pop();
+      if (name.startsWith("friends/"))
+        root.userData.bodyScale = fitStudent(actor, root.name);
+    }
     actor.rotation.y = Math.PI;
     actor.traverse((o) => {
       if (!o.isMesh) return;
@@ -45,7 +58,7 @@ export function createStudent(
         o.material = o.material.clone();
         o.material.color.setHex(tint);
       }
-      o.material.roughness = 0.87;
+      if (!controlled) o.material.roughness = 0.87;
     });
     root.add(actor);
     rig = poseRig(actor);
@@ -67,10 +80,13 @@ export function createStudent(
       return mixer.clipAction(clip);
     }
     walk = action("Walk");
-    if (name === "arjun") {
+    if (name === "arjun" || controlled) {
       idle = action("Idle");
       idle.play();
+      if (controlled && role !== "lineup")
+        idle.time = (root.name.codePointAt(1) % 13) * 0.113;
       if (controlled) {
+        facial = expression(actor, root.name);
         drive = locomotion(actor, mixer, idle, walk);
         showArms = firstPersonArms(actor);
       }
@@ -129,6 +145,7 @@ export function createStudent(
       if (drive) {
         stance = T.MathUtils.damp(stance, jump || speed > 0.35 ? 0 : 1, 14, dt);
         const contact = drive(dt, speed, jump, vy, turn, grade);
+        facial(dt, speed);
         rig.savePose();
         return contact;
       }
@@ -147,7 +164,7 @@ export function createStudent(
     },
   };
 }
-export function pedestrians(scene, shadowTexture, seats) {
+export function pedestrians(scene, shadowTexture, seats, friends) {
   const paths = [
     [-90, -40, 60, -40, 1.28],
     [-84, -39, 68, -39, 1.28],
@@ -315,7 +332,26 @@ export function pedestrians(scene, shadowTexture, seats) {
   speaker.root.rotation.y = Math.PI / 2;
   people.push(speaker);
   const audience = makeAudience(scene, model);
+  const friendIndex = people.length;
+  people.push(...friends.slice(1));
   const fixedCount = people.length;
+  // Each non-player slot gets a contact shadow, including indoors and when
+  // the separate outdoor shadow pass is disabled. The player has its own.
+  const contactPlane = new T.PlaneGeometry(1.15, 0.82);
+  const contactMaterial = new T.MeshBasicMaterial({
+    map: shadowTexture,
+    transparent: true,
+    depthWrite: false,
+    opacity: 0.65,
+  });
+  const contacts = people.slice(friendIndex, fixedCount).map(() => {
+    const contact = new T.Mesh(contactPlane, contactMaterial);
+    contact.name = "Friend contact";
+    contact.rotation.x = -Math.PI / 2;
+    contact.visible = false;
+    scene.add(contact);
+    return contact;
+  });
   const body = new T.Sphere(new T.Vector3(), 2.1);
   const update = (
     time,
@@ -335,6 +371,24 @@ export function pedestrians(scene, shadowTexture, seats) {
     if (speaker.root.visible) {
       speaker.animate(dt, 0, false);
       speaker.speak(time);
+    }
+    // Each friend has exactly one rig. Only the five off duty are in people.
+    for (let i = friendIndex; i < fixedCount; i++) {
+      const friend = people[i],
+        { root, home } = friend;
+      root.position.copy(home.position);
+      root.rotation.y = home.yaw;
+      root.visible =
+        (home.level ? floor === home.level : exterior) &&
+        pos.distanceToSquared(root.position) < 48 ** 2;
+      const contact = contacts[i - friendIndex];
+      contact.visible = root.visible;
+      if (root.visible) {
+        contact.position.copy(root.position);
+        contact.position.y += home.level ? 0.005 : 0.04;
+        contact.rotation.z = home.yaw;
+        friend.animate(dt, 0, false);
+      }
     }
     examine(dt, floor === 4);
     seatStudents(time, floor, frustum);
@@ -367,6 +421,15 @@ export function pedestrians(scene, shadowTexture, seats) {
     audience.update(event, time, dt, pos, frustum, people, fixedCount);
   };
   // Positions the audio engine uses for nearby footsteps.
+  update.replaceFriend = (incoming, outgoing) => {
+    const index = people.indexOf(incoming, friendIndex);
+    if (index < friendIndex || index >= fixedCount)
+      throw Error("Invalid character switch");
+    contacts[index - friendIndex].visible = false;
+    outgoing.root.position.copy(outgoing.home.position);
+    outgoing.root.rotation.y = outgoing.home.yaw;
+    people[index] = outgoing;
+  };
   update.people = people;
   update.ready = Promise.all([...people.map((p) => p.ready), audience.ready]);
   return update;

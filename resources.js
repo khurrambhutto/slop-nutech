@@ -31,7 +31,12 @@ export function loadResources() {
   data?.remove();
   const objects = new Map();
   function resolve(url) {
-    if (!url.startsWith("/art/") && url !== "/seal.png") return url;
+    if (
+      !url.startsWith("/art/") &&
+      !url.startsWith("/friends/") &&
+      url !== "/seal.png"
+    )
+      return url;
     if (!packed) return new URL(url.slice(1), document.baseURI).href;
     if (!objects.has(url)) {
       const [type, encoded] = packed[url];

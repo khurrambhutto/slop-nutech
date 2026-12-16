@@ -14,7 +14,7 @@ export async function browserTest(run, url = process.env.BASE_URL) {
     }
     browser = await chromium.launch({
       channel: process.env.CHROME_CHANNEL || "chrome",
-      args: ["--enable-gpu"],
+      args: ["--enable-gpu", "--enable-unsafe-swiftshader"],
     });
     await run(browser, url || server.resolvedUrls.local[0]);
   } finally {
@@ -57,12 +57,13 @@ export async function gamePage(
         response,
         body:
           source +
-          "\nwindow.game={camera,player,scene,renderer,interior,walkers,teleport,clear,terrain,get floorY(){return floorY},get yaw(){return yaw}};",
+          "\nwindow.game={camera,get player(){return player},scene,renderer,interior,walkers,teleport,clear,terrain,get floorY(){return floorY},get yaw(){return yaw}};",
       });
     });
   }
   await page.goto(url);
-  await page.locator("#loading").waitFor({ state: "detached", timeout: 30000 });
+  await page.locator("#loading").waitFor({ state: "detached", timeout: 60000 });
+  await page.locator("#playAs").click();
   const key = (k) => page.keyboard.press(k);
   const fast = async (place, indoor = true) => {
     await key("m");

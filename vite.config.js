@@ -1,6 +1,12 @@
 // The gate signs only need eight glyphs. Preserve the typeface metadata and license.
-export default {
+export default ({ mode }) => ({
   base: "./",
+  build: {
+    rolldownOptions: {
+      input:
+        mode === "portable" ? ["index.html"] : ["index.html", "lineup.html"],
+    },
+  },
   plugins: [
     {
       name: "gate-letters",
@@ -17,4 +23,4 @@ export default {
       },
     },
   ],
-};
+});

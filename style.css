@@ -296,17 +296,29 @@ kbd:last-child {
 [hidden] {
   display: none !important;
 }
-#interact {
+#prompts {
   position: fixed;
   z-index: 2;
   bottom: 6%;
   left: 50%;
   transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  pointer-events: none;
+}
+#prompts button {
+  pointer-events: auto;
   background: #101a28de;
   padding: 0 18px;
   white-space: nowrap;
 }
-.cinematic :is(header, nav, aside, #radar, #touch, #toast, #interact) {
+#talk {
+  gap: 8px;
+  color: var(--gold);
+  border-color: #ffda79a6;
+}
+.cinematic :is(header, nav, aside, #radar, #touch, #toast, #prompts) {
   display: none;
 }
 /* Pause, lift and travel share the same type hierarchy and controls. */
@@ -628,8 +640,7 @@ dialog[data-mode="atlas"] {
   text-align: center;
   width: max-content;
 }
-#interact:hover,
-#interact:focus-visible {
+#prompts button:is(:hover, :focus-visible) {
   background: #204543;
 }
 #floorLabel {
@@ -737,7 +748,7 @@ dialog[data-mode="atlas"] {
   .visited svg {
     width: 12px;
   }
-  #interact {
+  #prompts {
     bottom: 150px;
   }
   .guide dl {
@@ -793,7 +804,7 @@ dialog[data-mode="atlas"] {
   }
 }
 @media (pointer: coarse) {
-  #interact {
+  #prompts button {
     font-size: 12px;
     height: 40px;
   }
@@ -1572,11 +1583,226 @@ dialog .back {
 #world:focus {
   outline: none;
 }
+#sceneList, #partyList {
+  display: grid;
+  gap: 9px;
+}
+#sceneList button {
+  text-align: left;
+  justify-content: flex-start;
+  padding: 16px;
+  gap: 15px;
+  height: auto;
+  white-space: normal;
+}
+#sceneList b {
+  font: 700 32px/1 "Barlow Condensed";
+  color: var(--gold);
+  border-right: 1px solid var(--rule);
+  padding: 10px 15px 10px 0;
+}
+#sceneList span {
+  color: #c6d7da;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.35;
+}
+#sceneList small {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+#sceneList strong {
+  display: block;
+  font: 700 26px/1.15 "Barlow Condensed";
+  color: var(--ink);
+  margin: 3px 0;
+}
+#sceneList svg {
+  margin-left: auto;
+  color: var(--gold);
+  flex-shrink: 0;
+}
+#partyList {
+  margin: 15px 0 9px;
+}
+#stopAll {
+  width: 100%;
+}
+#followers {
+  font-size: 13px;
+  height: 36px;
+}
+@media (max-height: 540px), (max-width: 420px) {
+  dialog:is([data-mode="scenes"], [data-mode="party"]) {
+    padding: 16px;
+  }
+  #sceneList button {
+    padding: 9px;
+    gap: 10px;
+  }
+  #sceneList b {
+    font-size: 24px;
+    padding-right: 9px;
+  }
+  #scenesTitle, #partyTitle {
+    font-size: 32px;
+    margin-bottom: 13px;
+  }
+}
+@media (max-height: 540px) and (min-width: 660px) {
+  dialog[data-mode="scenes"] {
+    width: 92vw;
+  }
+  #sceneList {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  #sceneList button {
+    align-items: flex-start;
+    padding: 14px;
+  }
+  #sceneList svg {
+    display: none;
+  }
+}
+/* Keep the action panel below the faces, or beside them on short screens. */
+body:has(dialog[open][data-mode="chat"]) :is(header, nav, aside, #radar, #touch, #toast, #prompts) {
+  visibility: hidden;
+}
+dialog[data-mode="chat"] {
+  width: min(560px, 95vw);
+  padding: 18px;
+  margin: auto auto max(3dvh, env(safe-area-inset-bottom));
+  border-top: 3px solid var(--gold);
+}
+dialog[data-mode="chat"][open]::backdrop {
+  background: linear-gradient(transparent 15%, #04131db0);
+  backdrop-filter: none;
+}
+#chat:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.chatHeading,
+.cupLabel {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.chatHeading {
+  padding-right: 40px;
+}
+#chatTitle {
+  margin: 0 0 4px;
+  font-size: 32px;
+}
+#chatFace, #studentIcon {
+  width: 60px;
+  height: 60px;
+  background: var(--gold);
+  border-radius: 50%;
+  color: var(--paper);
+  flex-shrink: 0;
+}
+#studentIcon {
+  padding: 9px;
+}
+.cupLabel {
+  gap: 6px;
+  font-size: 12px;
+  color: var(--gold);
+}
+.cupLabel svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+#chatLog {
+  line-height: 1.5;
+  font-size: 15px;
+  min-height: 3em;
+  color: #e1eced;
+}
+.scene .cupLabel svg {
+  display: none;
+}
+#replies {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+#replies button:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+#replies button,
+#leaveGame {
+  white-space: normal;
+  font-size: 13px;
+  height: 41px;
+  padding-inline: 10px;
+}
+#score {
+  font: 700 25px "Barlow Condensed";
+  text-align: center;
+  color: var(--gold);
+  white-space: pre;
+}
+#roster .cupWin::before {
+  content: "★";
+  position: absolute;
+  left: 5px;
+  top: 5px;
+  font-size: 18px;
+  line-height: 24px;
+  width: 24px;
+  border-radius: 50%;
+  color: var(--gold);
+  background: #102630;
+}
+@media (max-width: 520px), (max-height: 500px) {
+  dialog[data-mode="chat"] {
+    padding: 12px;
+  }
+  #chat:not([hidden]) {
+    gap: 8px;
+  }
+  #chatTitle {
+    font-size: 25px;
+  }
+  #chatFace, #studentIcon {
+    width: 46px;
+    height: 46px;
+  }
+  #chatLog {
+    font-size: 13px;
+  }
+}
+@media (max-width: 520px) {
+  #replies button {
+    font-size: 12px;
+    padding-inline: 5px;
+  }
+}
+@media (max-height: 540px) and (min-width: 740px) {
+  dialog[data-mode="chat"] {
+    width: 49vw;
+    padding: 10px;
+    margin: auto 1.5vw auto auto;
+  }
+  #chat:not([hidden]) {
+    gap: 6px;
+  }
+  #replies button, #leaveGame {
+    padding-inline: 9px;
+    height: 36px;
+    font-size: 12px;
+  }
+}
 .menuList button:hover:enabled:not(:focus) {
   background: #ffffff17;
   color: white;
 }
-@media (max-height: 440px) and (orientation: landscape) {
+@media (max-height: 545px) and (orientation: landscape) {
   dialog[data-mode="menu"] .menuList {
     grid-template-columns: 1fr 1fr;
     width: min(550px, 85vw);

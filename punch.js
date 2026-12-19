@@ -20,13 +20,13 @@ export function contact(
   position,
   yaw,
   clear,
-  { arc = 0.45, reach = 1.2, pitch = 0 } = {},
+  { arc = 0.45, reach = 1.2, pitch = 0, accept } = {},
 ) {
   let candidate = null,
     best = Infinity;
   for (const person of people) {
     const { root } = person;
-    if (!root.visible) continue;
+    if (!root.visible || (accept && !accept(person))) continue;
     const dx = root.position.x - position.x,
       dz = root.position.z - position.z;
     const distance = Math.hypot(dx, dz);
@@ -60,7 +60,59 @@ export function contact(
   return candidate;
 }
 
-export function makePunch(player, people, sound, clear, direction) {
+export function isStudent(person) {
+  return person.role === "friend" || person.role === "walker";
+}
+
+// Alternate light jabs in place. Another hit must not restart the wind-up.
+// Leaving reach at any point ends the exchange, even if the player comes back.
+export function friendlySpar(clear, sound, onTag) {
+  const jab = { kind: "jab", hit: 0.22, duration: 0.51, pitch: -0.21 };
+  let partner, time, tagged, side;
+  function cancel() {
+    if (partner) partner.countering = false;
+    partner = null;
+  }
+  function answer(person) {
+    if (!isStudent(person) || person === partner) return;
+    cancel();
+    partner = person;
+    partner.countering = true;
+    side = -1;
+    time = -0.74;
+    tagged = false;
+  }
+  function update(dt, player) {
+    if (!partner) return;
+    const { position, rotation } = partner.root;
+    const pos = player.root.position;
+    const facing = Math.atan2(position.x - pos.x, position.z - pos.z);
+    if (!contact([partner], pos, facing + Math.PI, clear, { reach: 1.16 }))
+      return cancel();
+    const turn = angle(facing - rotation.y);
+    rotation.y += clamp(turn, -dt * 7, dt * 7);
+    time += dt;
+    if (time <= 0) return;
+    if (time >= jab.duration) {
+      time -= jab.duration + 0.85;
+      tagged = false;
+      side = -side;
+      return;
+    }
+    partner.strike(time, side, false, jab);
+    if (!tagged && time >= jab.hit) {
+      tagged = true;
+      if (Math.abs(turn) < 0.5) {
+        player.react(rotation.y, side, "jab");
+        sound.thump("jab", side);
+        onTag(partner);
+      }
+    }
+  }
+  return { answer, update, cancel };
+}
+
+export function makePunch(player, people, sound, clear, direction, onHit) {
   let swing = null,
     next = 0,
     idle = 0;
@@ -138,6 +190,7 @@ export function makePunch(player, people, sound, clear, direction) {
       if (person) {
         person.react(rotation.y, side, kind);
         sound.thump(kind, side);
+        onHit?.(person);
       }
     }
     if (elapsed >= duration) {

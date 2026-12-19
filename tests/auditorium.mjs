@@ -38,7 +38,10 @@ await browserTest(async (browser, url) => {
   await page.waitForFunction(
     () => document.querySelector("#toast").textContent === "Annual convocation",
   );
-  await page.waitForTimeout(220);
+  await page.waitForFunction(
+    (count) => game.walkers.people.filter((p) => p.role === "audience").length > count,
+    regular,
+  );
   const capacity = await people();
   assert.ok(capacity > regular);
   await photo("aud-graduation");
@@ -58,9 +61,14 @@ await browserTest(async (browser, url) => {
     null,
     { timeout: 3000 },
   );
-  await page.waitForTimeout(750);
+  await page.waitForFunction(
+    () => !game.walkers.people.some((p) => p.role === "speaker" && p.reacting),
+  );
   await key("e");
-  await page.waitForTimeout(220);
+  await page.waitForFunction(
+    (count) => game.walkers.people.filter((p) => p.role === "audience").length < count,
+    regular,
+  );
   const show = await people();
   assert.ok(show < regular);
   await visit("Auditorium");
@@ -92,7 +100,9 @@ await browserTest(async (browser, url) => {
     1,
   );
   await fast("Library");
-  await page.waitForTimeout(250);
+  await page.waitForFunction(
+    () => !game.walkers.people.some((p) => p.role === "audience"),
+  );
   assert.equal(await people(), 0);
   assert.ok(
     await page.evaluate(

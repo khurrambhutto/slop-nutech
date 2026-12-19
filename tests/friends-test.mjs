@@ -206,4 +206,21 @@ await browserTest(async (browser, url) => {
   console.log("errors", errors.slice(0, 3));
   assert.equal(errors.length, 0);
   assert(checks.every((c) => c[1]));
+  // Sprint directly at Khurram from two metres away, aligned to the
+  // Academic Block camera. Use the actual movement and wall checks.
+  const gap = await page.evaluate(() => {
+    const { player, friends, keys, move, teleport, walkers } = check;
+    teleport(3);
+    const p = player.root.position;
+    const home = friends[0].home.position;
+    const yaw = player.root.rotation.y;
+    p.set(home.x + 2 * Math.sin(yaw), home.y, home.z + 2 * Math.cos(yaw));
+    walkers(0, 0, p, null);
+    keys.add("KeyW");
+    keys.add("ShiftLeft");
+    for (let i = 0; i < 14; i++) move(0.052);
+    keys.clear();
+    return (p.x - home.x) * Math.sin(yaw) + (p.z - home.z) * Math.cos(yaw);
+  });
+  assert.ok(gap > 0.63 && gap < 0.65, "Sprinting must stop at a friend");
 });

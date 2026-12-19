@@ -11,7 +11,7 @@ import { base, level } from "./floors";
 const homes = [
   ["Khurram", "Academic Block", -10.85, -99.2, -2.68],
   ["Saqlain", "Main Walkway", -60.5, -39.5, 1.8],
-  ["Ali", "Library · 6", -14.8, 5.5, -2.05, 6],
+  ["Ali", "Library · 6", -14.8, 4.28, -2.05, 6],
   ["Anas", "Friendship Park", 16.7, -18.6, 0.2],
   ["Sami", "Reading Room · 7", -12.65, 5.34, -1.96, 7],
   ["Saqib", "Academic Block", -6.32, -99.8, 2.58],
@@ -257,44 +257,57 @@ export function characterPicker(friends, choose) {
     badge(selected);
     choose(friends[selected]);
   };
+  function portrait(i) {
+    selected = i;
+    draw(true);
+    const img = document.createElement("canvas");
+    img.width = 320;
+    img.height = 240;
+    img.getContext("2d").drawImage(canvas, 0, 0);
+    portraits[i] = img;
+    return img;
+  }
   return {
     ready: false,
     loaded: ready,
+    portrait(friend) {
+      const i = friends.indexOf(friend);
+      return portraits[i] || portrait(i);
+    },
     init() {
       renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = T.PCFShadowMap;
-      for (const [i, [name, label]] of homes.entries()) {
-        selected = i;
-        draw(true);
-        const button = document.createElement("button");
-        const img = document.createElement("canvas");
-        img.width = 320;
-        img.height = 240;
-        img.getContext("2d").drawImage(canvas, 0, 0);
-        portraits.push(img);
-        button.append(img);
-        const title = document.createElement("b"),
-          place = document.createElement("span");
-        title.textContent = name;
-        place.textContent = label;
-        button.append(title, place);
-        button.onclick = () => select(i);
-        roster.append(button);
-      }
+      // Only the player's HUD badge needs a portrait before the first visit.
+      portrait(0);
       badge(0);
       new ResizeObserver(() => draw()).observe(canvas);
       this.ready = true;
     },
-    open(player) {
+    open(player, wins) {
+      if (!roster.children.length) {
+        for (const [i, [name]] of homes.entries()) {
+          if (!portraits[i]) portrait(i);
+          const button = document.createElement("button");
+          const title = document.createElement("b");
+          title.textContent = name;
+          button.append(portraits[i], title, document.createElement("span"));
+          button.onclick = () => select(i);
+          roster.append(button);
+        }
+      }
       gait = 0;
       full = false;
       el("zoomActor").textContent = "Full body";
       el("gait").textContent = "Walk";
       const index = friends.indexOf(player);
-      for (let i = 0; i < homes.length; i++)
+      for (let i = 0; i < homes.length; i++) {
+        const won = wins.has(homes[i][0]);
+        roster.children[i].classList.toggle("cupWin", won);
+        roster.children[i].title = won ? "Campus Cup match won" : "";
         roster.children[i].lastChild.textContent =
-          i === index ? "Playing now" : homes[i][1];
+          i === index ? "Playing now" : friends[i].trail ? "With you" : homes[i][1];
+      }
       select(index);
       animate();
       roster.children[index].focus({ preventScroll: true });

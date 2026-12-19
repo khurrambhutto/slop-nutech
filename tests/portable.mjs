@@ -38,6 +38,27 @@ await browserTest(async (browser, url) => {
   await checkFrame();
   await key("e");
   assert.equal(await page.locator("#toast").innerText(), "Annual convocation");
+  await fast("Friendship Park", false);
+  await page.getByRole("button", { name: /Interact with Anas/ }).click();
+  await page.getByRole("button", { name: "Let’s get chai" }).click();
+  await page.waitForFunction(
+    () => document.querySelector("#location strong").textContent === "Café",
+  );
+  await checkFrame();
+  await page.getByRole("button", { name: "Let’s go to the library" }).click();
+  await page.waitForFunction(
+    () => document.querySelector("#location strong").textContent === "Library",
+  );
+  await checkFrame();
+  await page.getByRole("button", { name: "Stand up", exact: true }).click();
+  await key("p");
+  await page.locator("#selectScene").click();
+  await page.locator("#sceneList button").first().click();
+  await page.locator("#chat.scene").waitFor();
+  await checkFrame();
+  await key("Escape");
+  await key("g");
+  await page.locator("#partyList button").first().click();
   check();
   console.log("Offline file passed visual, network and gameplay checks.");
 }, file.href);

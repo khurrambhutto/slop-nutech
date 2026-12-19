@@ -73,6 +73,7 @@
       <div><kbd>Shift</kbd> Sprint</div>
       <div><kbd>Space</kbd> Jump</div>
       <div><kbd>E</kbd> Interact</div>
+      <div><kbd>T</kbd> Student actions</div>
       <div><kbd>X</kbd> Punch</div>
       <div><kbd>M</kbd> Map</div>
     </aside>
@@ -81,7 +82,14 @@
       <button id="punch">Punch</button><button id="run">Run</button
       ><button id="jump">Jump</button>
     </div>
-    <button hidden id="interact"></button>
+    <div id="prompts">
+      <button hidden id="followers"></button>
+      <button hidden id="talk">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a7 6 0 0 1 14 0v2M19 7v6m-3-3h6"/></svg>
+        <span></span>
+      </button>
+      <button hidden id="interact"></button>
+    </div>
     <div id="toast"></div>
     <dialog>
       <button id="close" aria-label="Close">
@@ -94,13 +102,16 @@
         </div>
         <h1 id="pausedTitle" hidden>Paused</h1>
         <div id="loading" role="status">
-          <strong>Loading campus</strong><progress max="1"></progress>
+          <strong>Loading campus</strong>
+          <progress max="1" aria-label="Campus assets loaded"></progress>
+          <button id="retry" hidden>Try again</button>
         </div>
         <div class="menuList" hidden>
           <button id="play"><svg viewBox="0 0 24 24"><path d="M6 4l13 8-13 8z" fill="currentColor"/></svg><span>Play</span></button>
           <button id="resume" hidden><svg viewBox="0 0 24 24"><path d="M6 4l13 8-13 8z" fill="currentColor"/></svg>Resume</button>
           <button id="travel" hidden><svg viewBox="0 0 24 24"><path d="M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16"/></svg>Campus map</button>
           <button id="changeCharacter"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-1a8 6 0 0116 0v1z"/></svg>Characters</button>
+          <button id="selectScene"><svg viewBox="0 0 24 24"><path d="M3 9h18v12H3zM3 9 2 5l18-3 1 4zM7 4l4 4m2-5 4 4"/></svg>Scenes</button>
           <button id="options"><svg viewBox="0 0 24 24"><path d="M3 6h4m4 0h10M3 12h11m4 0h3M3 18h5m4 0h9"/><circle cx="9" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg>Settings</button>
           <button id="instructions"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M8 15h8"/></svg>Controls</button>
           <button id="returnHome" hidden><svg viewBox="0 0 24 24"><path d="M3 10l9-8 9 8v11h-7v-7h-4v7H3z"/></svg>Main menu</button>
@@ -148,6 +159,8 @@
               <dt>Interact</dt>
               <dd>E</dd>
             </div>
+            <div><dt>Student actions</dt><dd>T</dd></div>
+            <div><dt>Manage followers</dt><dd>G</dd></div>
             <div>
               <dt>Punch</dt>
               <dd>X / click</dd>
@@ -183,10 +196,44 @@
           </p>
           <p class="mobileHelp">
             Use the left stick to move. Drag on the right to look around. Tap a
-            prompt to interact and the mini-map to travel.
+            prompt to choose an action and the mini-map to travel.
           </p>
+          <p>Choose Scenes to join all six friends at a table. While exploring, use Interact to invite a friend along. Open Followers to send one person or everyone home.</p>
+          <p>Win rock paper scissors against all six friends for the Campus Cup.</p>
+          <p>Standing students spar with you after a hit. Step away or open student actions to stop.</p>
         </div>
         <button class="back">Back</button>
+      </section>
+      <section id="scenes" hidden>
+        <h1 id="scenesTitle">Choose a scene</h1>
+        <div id="sceneList"></div>
+        <button class="back">Back</button>
+      </section>
+      <section id="party" hidden>
+        <h1 id="partyTitle">Following you</h1>
+        <p>Send a friend back to their usual spot.</p>
+        <div id="partyList"></div>
+        <button id="stopAll">Stop everyone following</button>
+        <button class="back">Back</button>
+      </section>
+      <section id="chat" hidden>
+        <div class="chatHeading">
+          <canvas id="chatFace" width="160" height="160" aria-hidden="true"></canvas>
+          <svg id="studentIcon" aria-hidden="true" viewBox="0 0 32 32">
+            <path d="m3 13 13-6 13 6-13 6zM8 16v6q8 6 16 0v-6m5-3v9"/>
+          </svg>
+          <div>
+            <h1 id="chatTitle"></h1>
+            <div class="cupLabel">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h12v6a6 6 0 0 1-12 0zM6 5H2q0 7 6 7m10-7h4q0 7-6 7m-4 3v5m-5 1h10"/></svg>
+              <span id="cup"></span>
+            </div>
+          </div>
+        </div>
+        <div id="chatLog" role="status"></div>
+        <div id="score" role="status" hidden></div>
+        <div id="replies"></div>
+        <button id="leaveGame" hidden>Leave match</button>
       </section>
       <section id="cast" hidden>
         <div id="studio">

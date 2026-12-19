@@ -9,7 +9,10 @@ import {
   adminLocation,
   adminHeight,
 } from "./admin";
-import { makePunch } from "./punch";
+import { contact, friendlySpar, isStudent, makePunch } from "./punch";
+import { campusActions } from "./social";
+import { scenes } from "./scenes";
+import { companions } from "./companions";
 import { bounds, groundHeight, outdoorLocation, paved } from "./layout";
 import { floorAt, stops, cafeEntry } from "./floors";
 import { stairwell } from "./library";
@@ -26,6 +29,7 @@ import {
 import * as T from "three";
 import { createCampus, paint, places, walls, trees } from "./campus";
 import { pedestrians } from "./player";
+import { slidePastPeople } from "./collision";
 import { createFriends, characterPicker } from "./friends";
 import { createAudio } from "./audio";
 loadResources();
@@ -82,22 +86,16 @@ const shadowTexture = paint(64, 64, (c) => {
   c.fillStyle = g;
   c.fillRect(0, 0, 64, 64);
 });
-const walkers = pedestrians(scene, shadowTexture, interior.seats, friends);
-const assetsReady = Promise.all([
-  outsideReady,
-  interior.ready,
-  admin.ready,
-  player.ready,
-  walkers.ready,
-]).catch((error) => {
-  console.error(error);
-  document.querySelector("#loading strong").textContent =
-    "Could not load the campus models. Reload to try again.";
-  return null;
-});
-
+const walkers = pedestrians(scene, shadowTexture, interior.seats, friends, clear);
+const group = companions(clear, terrain, walkers.people);
 const sound = createAudio();
-let punch = makePunch(player, walkers.people, sound, clear, strikeDirection);
+const spar = friendlySpar(clear, sound, (other) => {
+  toast((other.root.name || "A student") + " tagged you back!");
+});
+function playerPunch() {
+  return makePunch(player, walkers.people, sound, clear, strikeDirection, spar.answer);
+}
+let punch = playerPunch();
 const blob = new T.Mesh(
   new T.PlaneGeometry(1.36, 1),
   new T.MeshBasicMaterial({
@@ -151,18 +149,38 @@ function strikeDirection() {
   };
 }
 function strike() {
-  if (!lastFrame || dialog.open || inLift || climb || interior.riding()) return;
+  if (!lastFrame || dialog.open || inLift || climb || interior.riding() || group.place) return;
   punch.start();
 }
 $("punch").onpointerdown = strike;
+function nearbyStudent() {
+  if (group.place) return group.speaker;
+  if (inLift || climb || interior.riding() || punch.active) return null;
+  return contact(walkers.people, pos, yaw, clear, {
+    arc: first ? 1.25 : Math.PI,
+    reach: 2.5,
+    accept: isStudent,
+  });
+}
+function talk() {
+  const other = nearbyStudent();
+  if (!other) return toast("Move closer to a student to interact");
+  spar.cancel();
+  chat.open(other, player);
+  menu("chat");
+}
+$("talk").onclick = talk;
 function use() {
+  if (group.place) return outing(null, group.place, false);
   if (punch.active) return;
   const action = inAdmin(pos.x, pos.z)
     ? admin.interact(pos)
     : area
       ? interior.interact(pos.x + 7, -pos.z - 128, floorY)
       : null;
+  if (!action && nearbyStudent()) return talk();
   if (action && !climb && !interior.riding()) {
+    spar.cancel();
     if (action.kind === "lift") return menu("lift");
     if (action.kind === "spiral") {
       climb = {
@@ -196,9 +214,13 @@ function reset() {
   $("pad").firstChild.style.transform = "";
 }
 let lastFrame = false;
-function teleport(i) {
+function teleport(i, keepChat = false) {
+  group.travel();
   interior.cancel();
   punch.cancel();
+  spar.cancel();
+  player.response(1);
+  $("talk").hidden = true;
   climb = null;
   player.root.visible = !first;
   const office = i >= places.length + destinations.length;
@@ -238,7 +260,7 @@ function teleport(i) {
                   : 0.063;
   vertical = velocityX = velocityZ = 0;
   player.root.rotation.y = a;
-  dialog.close();
+  if (!keepChat) dialog.close();
   reset();
   cameraLength = 5;
   if (lastFrame) sound.whoosh();
@@ -272,8 +294,12 @@ for (const { floor, label, rooms } of stops.toReversed()) {
   $("liftStops").append(button);
 }
 function chooseFriend(friend) {
+  if (group.place) outing(null, group.place, false);
   if (friend !== player) {
     punch.cancel();
+    spar.cancel();
+    player.response(1);
+    group.dismiss(friend);
     friend.response(1);
     friend.armView(false);
     friend.root.position.copy(pos);
@@ -283,12 +309,66 @@ function chooseFriend(friend) {
     player.root.visible = false;
     player = friend;
     pos = player.root.position;
-    punch = makePunch(player, walkers.people, sound, clear, strikeDirection);
+    punch = playerPunch();
   }
   enterGame();
   toast("Playing as " + player.root.name);
 }
 const picker = characterPicker(friends, chooseFriend);
+function outing(friend, where, keepChat = true) {
+  const index = destinations.findIndex(([name]) => name === where);
+  teleport(places.length + index, keepChat);
+  if (friend) {
+    group.sit(where, friend);
+    blob.visible = false;
+    inLift = sprinting = false;
+    sound.action(where === "Café" ? "Enjoy your chai" : "Study notes");
+  }
+}
+const chat = campusActions(friends, picker, back, group, outing, toast);
+let sceneGuests = null;
+function startScene(script) {
+  enterGame();
+  sceneGuests = friends.filter(f => f !== player && !f.trail);
+  for (const friend of sceneGuests) group.invite(friend);
+  const lead = friends.find(f => f.root.name === script.intro[0][0] && f !== player);
+  outing(lead || group.members[0], script.place);
+  group.setTable(scene, script.prop);
+  chat.startScene(script);
+  menu("chat");
+}
+for (const [i, script] of scenes.entries()) {
+  const button = document.createElement("button");
+  button.innerHTML = `<b>0${i + 1}</b><span><small>${script.place} · 6 friends</small>
+    <strong>${script.title}</strong>${script.description}</span>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>`;
+  button.onclick = () => startScene(script);
+  $("sceneList").append(button);
+}
+$("selectScene").onclick = () => menu("scenes");
+
+function sendHome(members) {
+  spar.cancel();
+  if (group.place) outing(null, group.place, false);
+  for (const friend of members) group.dismiss(friend);
+  dialog.close();
+  updateMapSoon();
+  toast(members.length === 1 ? members[0].root.name + " stopped following" : "Everyone stopped following");
+}
+function showFollowers() {
+  if (!group.members.length) return toast("Nobody is following you");
+  $("partyList").replaceChildren();
+  for (const friend of group.members) {
+    const button = document.createElement("button");
+    button.textContent = friend.root.name + " · Stop following";
+    button.onclick = () => sendHome([friend]);
+    $("partyList").append(button);
+  }
+  $("stopAll").hidden = group.members.length < 2;
+  menu("party");
+}
+$("followers").onclick = showFollowers;
+$("stopAll").onclick = () => sendHome(group.members.slice());
 let started = false,
   parentMenu = null;
 function enterGame() {
@@ -300,7 +380,7 @@ function enterGame() {
 function openPicker() {
   if (!picker.ready || climb || interior.riding()) return;
   menu("cast");
-  picker.open(player);
+  picker.open(player, chat.wins);
 }
 function menu(mode = "menu", focus) {
   reset();
@@ -358,6 +438,13 @@ function menu(mode = "menu", focus) {
   )?.focus({ preventScroll: true });
 }
 function back() {
+  if (sceneGuests) {
+    chat.finishScene();
+    outing(null, group.place, false);
+    for (const friend of sceneGuests) group.dismiss(friend);
+    sceneGuests = null;
+    return;
+  }
   if (parentMenu) menu(parentMenu.mode, parentMenu.focus);
   else if (dialog.dataset.mode !== "home") dialog.close();
 }
@@ -386,6 +473,7 @@ document.querySelector(".menuList").onpointermove = (e) => {
 };
 canvas.tabIndex = -1;
 function cameraMode() {
+  if (group.place) return toast("Stand up to switch cameras");
   first = !first;
   player.root.visible = !first;
   player.armView(false);
@@ -452,7 +540,7 @@ for (const id of ["volume", "sensitivity"]) {
   apply();
 }
 function jump() {
-  if (climb) return;
+  if (climb || group.place) return;
   if (
     area &&
     (interior.riding() || (-pos.z - 128 > 9.4 && Math.abs(pos.x + 7) < 2.45))
@@ -533,6 +621,8 @@ onkeydown = (e) => {
   if (e.code === "KeyF") toggleFullscreen();
   if (e.code === "KeyV") cameraMode();
   if (e.code === "KeyE") use();
+  if (e.code === "KeyT") return talk();
+  if (e.code === "KeyG") return showFollowers();
   if (e.code === "KeyX") strike();
   if (e.code === "KeyQ") yaw += Math.PI;
   if (e.code === "KeyH") document.body.classList.toggle("cinematic");
@@ -544,6 +634,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden && started && !dialog.open) menu();
 });
 canvas.onpointerdown = (e) => {
+  if (group.place) return;
   if (
     e.pointerType === "mouse" &&
     e.button === 0 &&
@@ -570,7 +661,7 @@ canvas.onpointermove = (e) => {
 };
 canvas.onpointerup = canvas.onpointercancel = () => (drag = null);
 canvas.onclick = (e) => {
-  if (e.pointerType === "mouse" && !document.pointerLockElement)
+  if (!group.place && e.pointerType === "mouse" && !document.pointerLockElement)
     canvas.requestPointerLock?.()?.catch(() => toast("Drag to look around"));
 };
 $("jump").onpointerdown = jump;
@@ -779,6 +870,7 @@ function move(dt) {
   else velocityX = 0;
   if (clear(pos.x, nz, 0.32)) pos.z = nz;
   else velocityZ = 0;
+  slidePastPeople(pos, beforeX, beforeZ, walkers.people, clear);
   const previousFloor = floorY,
     fall = vertical;
   const floor = terrain(pos.x, pos.z);
@@ -1017,9 +1109,29 @@ function tick(now) {
   const dt = Math.min(0.052, frameTime);
   last = now;
   requestAnimationFrame(tick);
-  if (dialog.open || document.hidden) return;
+  const chatting = dialog.open && dialog.dataset.mode === "chat";
+  if ((dialog.open && !chatting) || document.hidden) return;
   lastFrame = true;
-  move(dt);
+  if (chatting) chat.update(dt);
+  if (group.place) group.seated(player, camera, elapsed, dt, chatting ? chat.person : null);
+  else if (chatting) group.conversation(player, chat.person, camera, now / 1000, dt);
+  else {
+    if (camera.zoom !== 1) {
+      camera.zoom = 1;
+      camera.updateProjectionMatrix();
+    }
+    move(dt);
+  }
+  if (chatting) {
+    const side = innerHeight <= 540 && innerWidth >= 740;
+    if (side) camera.zoom *= Math.min(1, camera.aspect * 0.45);
+    camera.setViewOffset(innerWidth, innerHeight, side ? innerWidth * 0.245 : 0,
+      side ? 0 : innerHeight * 0.265, innerWidth, innerHeight);
+    if (!group.place) {
+      drawScene(scene, quality.effects, quality.mode);
+      return;
+    }
+  } else if (camera.view?.enabled) camera.clearViewOffset();
   sound.update(dt, camera, {
     pos,
     area,
@@ -1052,6 +1164,7 @@ function tick(now) {
   exterior.visible = office
     ? pos.x < -18.5 || pos.x > 43.5
     : !area || throughEntrance;
+  group.follow(dt, pos, yaw, climb || interior.riding());
   walkers(
     elapsed,
     dt,
@@ -1060,18 +1173,37 @@ function tick(now) {
     frustum,
     exterior.visible,
     event,
+    !!group.place,
   );
-  if (inLift && punch.active) punch.cancel();
+  if (inLift || climb) {
+    if (punch.active) punch.cancel();
+    spar.cancel();
+  }
   punch.update(dt, first);
+  spar.update(dt, player);
+  if (player.reacting) player.response(dt);
 
   if (now - update > 100) {
-    action = office
+    action = group.place ? { name: "Stand up" } : office
       ? admin.interact(pos)
       : area && !climb
         ? interior.interact(pos.x + 7, -pos.z - 128, floorY)
         : null;
     $("interact").hidden = !action;
     if (action) $("interact").textContent = "E · " + action.name;
+    const count = group.members.length;
+    $("followers").hidden = !count || !!climb || !!interior.riding();
+    if (count) {
+      const label = "G · Followers (" + count + ")";
+      if ($("followers").textContent !== label) $("followers").textContent = label;
+    }
+    const other = nearbyStudent();
+    $("talk").hidden = !other;
+    if (other) {
+      const label = "T · Interact with " + (other.root.name || "student");
+      const text = $("talk").querySelector("span");
+      if (text.textContent !== label) text.textContent = label;
+    }
 
     drawMap();
     update = now;
@@ -1094,20 +1226,45 @@ function tick(now) {
 }
 menu("home");
 const manager = T.DefaultLoadingManager;
+const loading = $("loading"),
+  statusText = loading.querySelector("strong"),
+  progress = loading.querySelector("progress");
 manager.onProgress = (_, loaded, total) => {
-  document.querySelector("#loading progress").value = loaded / total;
+  // GLTF files may register embedded textures after the first requests finish.
+  progress.value = Math.max(progress.value, loaded / total);
 };
-manager.onLoad = async () => {
-  if (!(await assetsReady)) return;
-  await picker.loaded;
-  manager.onLoad = manager.onProgress = undefined;
-  requestAnimationFrame((now) => {
-    tick(now);
-    requestAnimationFrame(() => {
-      picker.init();
-      $("loading").remove();
-      document.querySelector(".menuList").hidden = false;
-      $("play").focus({ preventScroll: true });
-    });
-  });
-};
+const downloads = new Promise((resolve, reject) => {
+  manager.onLoad = resolve;
+  manager.onError = () => reject(Error("Campus asset failed to load"));
+});
+async function startCampus() {
+  try {
+    await Promise.all([
+      downloads,
+      outsideReady,
+      interior.ready,
+      admin.ready,
+      player.ready,
+      walkers.ready,
+      picker.loaded,
+    ]);
+    statusText.textContent = "Preparing characters";
+    progress.removeAttribute("value");
+    await new Promise(requestAnimationFrame);
+    picker.init();
+    loading.remove();
+    document.querySelector(".menuList").hidden = false;
+    $("play").focus({ preventScroll: true });
+    requestAnimationFrame(tick);
+  } catch (error) {
+    console.error(error);
+    statusText.textContent = "Couldn’t load the campus.";
+    progress.hidden = true;
+    $("retry").hidden = false;
+    $("retry").onclick = () => location.reload();
+    $("retry").focus({ preventScroll: true });
+  } finally {
+    manager.onLoad = manager.onProgress = manager.onError = undefined;
+  }
+}
+startCampus();

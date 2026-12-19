@@ -1198,7 +1198,8 @@ export function locomotion(actor, mixer, idle, walk) {
       // Subtle 2nd harmonic adds gravity-assisted pendulum ease at swing turnarounds.
       const swing = -Math.cos(uArm) - 0.065 * Math.sin(2 * uArm);
       const swingLag = -Math.cos(tau * (armPhase - 0.055));
-      const wristWave = -Math.cos(tau * (armPhase - 0.13));
+      // Keep the wrists closer to the forearm when sprinting.
+      const wristWave = -Math.cos(tau * (armPhase - lerp(0.115, 0.078, run)));
       const fwd = 0.5 + 0.5 * swingLag;
 
       // Clavicle protraction/retraction, Mixamo left-shoulder bias removal, and loose vertical flow.
@@ -1321,12 +1322,12 @@ export function locomotion(actor, mixer, idle, walk) {
       // Soft wrist follow-through and slight inward pronation during brisk walk/run.
       if (hand) {
         const wristFlex =
-          isMoving * lerp(0.095 * walkAmp, 0.065, run) * wristWave +
+          isMoving * lerp(0.11 * walkAmp, 0.041, run) * wristWave +
           0.016 * breath * idleWeight -
           0.08 * standAir * (1 - up);
         rotate(hand, wristFlex, 1, 0, 0);
         const wristIn =
-          s * (0.095 * run * isMoving + 0.045 * brisk * isMoving);
+          s * isMoving * (0.06 * run + 0.04 * brisk + 0.038 * wristWave);
         rotate(hand, wristIn, 0, 0, 1);
       }
 
@@ -1334,8 +1335,8 @@ export function locomotion(actor, mixer, idle, walk) {
       if (fingers.length) {
         const relaxOffset = clamp(profile.elbowBias * 0.008, -0.04, 0.05);
         const idleCurl = 0.22 + relaxOffset + 0.03 * breath;
-        const walkCurl = 0.27 + relaxOffset + 0.075 * fwd;
-        const runCurl = 0.61 + relaxOffset * 0.6 + 0.1 * fwd;
+        const walkCurl = 0.27 + relaxOffset + 0.055 * (1 + wristWave);
+        const runCurl = 0.60 + relaxOffset * 0.6 + 0.062 * (1 + wristWave);
         let curl = lerp(idleCurl, lerp(walkCurl, runCurl, run), move);
         const airCurl = lerp(0.16, 0.5, jumpRun);
         curl = lerp(curl, airCurl, air) + 0.14 * landPunch * (1 - air);

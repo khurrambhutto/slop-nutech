@@ -17,6 +17,8 @@ npm start
 
 Open the URL printed by Vite. Build the static site with `npm run build`. The files in `dist/` are ready for a web server. Hardware acceleration is recommended.
 
+Web and portable builds use Meshopt to compress the six playable models from about 68 MB to 31 MB. The development server uses the original files in `public/friends/`. If a campus asset fails to load, choose **Try again** to reload the game.
+
 Run `npm run portable` to create `dist/Slop-NUTECH.html`. Open that one file directly in Chrome or Edge to play offline. It includes the models, fonts, textures and game code. A normal site build clears this file, so run the portable command last.
 
 Choose **Play** to enter the campus directly, or **Characters** to pick a friend first. Use the arrow keys and Enter to navigate. Escape takes you back or pauses play. Returning to the main menu preserves your position until you reload.
@@ -29,9 +31,21 @@ You start as Khurram. You can also play as Saqlain, Ali, Anas, Sami or Saqib. Dr
 
 On the web, **Compare all six** opens `lineup.html` in a new tab. Heights are estimates. The single-file offline game includes the picker and all six playable models. The separate lineup page needs the web build.
 
+## Hanging out with friends
+
+Open **Scenes** from the title screen or pause menu. **Group project** and **Exam prep** bring all six friends to the library. **Chai break** takes them to the café. Lines advance automatically or with **Next**. Pick an action to decide how the scene ends. **Escape** leaves the scene with your original followers.
+
+While exploring, approach a student and press **T** or tap **Interact**. Pick an action from the panel. All activities work offline.
+
+- **Follow me** adds a named friend to your group. All five other playable characters can join. Friends walk with you and regroup after fast travel, lifts and the spiral stairs. Tap **Followers** or press **G** to send one friend or the entire group back, even if they’re out of sight. Managing followers at a table also stands the group up.
+- **Let’s get chai** and **Let’s go to the library** take the group straight to a table. Switch speakers, share a samosa or try a campus quiz. Escape closes the actions while you stay seated. Press **T** to reopen them or **E** to stand up.
+- **Play a game** starts rock paper scissors. First to two wins. Practise with passing students and earn one Campus Cup star for each of the six friends you beat. Switch characters to challenge your starting character. Stars are saved in this browser and appear in the character picker.
+
 ## Around campus
 
 The game starts in front of the Academic Block. Hold W to climb the steps and enter through the automatic doors. Use either lift in the atrium, then press E to choose a floor. The map also has shortcuts to rooms and numbered outdoor landmarks.
+
+Students step around you on open paths and wait when an aisle is blocked. Steer slightly to either side to slide past someone standing in your way.
 
 | Building | Level             | Destinations                                                                           |
 | -------- | ----------------- | -------------------------------------------------------------------------------------- |
@@ -56,6 +70,8 @@ The large auditorium has two side stairways to the stage. Its side exits lead to
 | Click, Esc                         | Capture or release the mouse                                                   |
 | J and L, Q                         | Look left and right, turn around                                               |
 | E                                  | Use the lift, order chai, toggle a projector or interact with the current room |
+| T                                  | Choose a student action                                                        |
+| G                                  | Manage followers                                                               |
 | X or click with the mouse captured | Punch, then press again during recovery to chain strikes                        |
 | C                                  | Choose a character                                                             |
 | V                                  | Switch first and third person                                                  |
@@ -64,6 +80,8 @@ The large auditorium has two side stairways to the stage. Its side exits lead to
 | H, F                               | Hide the display, toggle fullscreen                                            |
 
 In third person, use the movement keys or stick to aim a punch in any direction. With no movement input, the character turns toward a nearby target in reach. In first person, aim with the camera. Repeated presses chain a jab, cross, hook and uppercut. Step closer for the hook and uppercut.
+
+Standing students alternate playful jabs after you land a hit. Step out of reach or open student actions to end the exchange. There is no pursuit, blood or health loss.
 
 On touchscreens, move with the left stick and drag to look around. Tap the map, camera and action buttons. Audio starts on the first input. The speaker toggles sound. Visits and sound preferences are stored locally.
 

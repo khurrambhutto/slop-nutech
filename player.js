@@ -6,11 +6,13 @@ import { stations, patrol } from "./exam";
 import { fitInvigilator } from "./models";
 import { poseRig, firstPersonArms } from "./poses";
 import { groundHeight } from "./layout";
+import { overlaps, walkingRoute } from "./collision";
 import { locomotion } from "./motion";
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
-const loader = new GLTFLoader(),
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder),
   models = new Map();
 export function model(name) {
   if (!models.has(name))
@@ -99,6 +101,10 @@ export function createStudent(
     root,
     ready,
     role,
+    countering: false,
+    wave(t) {
+      rig?.wave(t);
+    },
     react(angle, side, kind) {
       reaction = { t: 0, angle, side, kind };
     },
@@ -133,8 +139,12 @@ export function createStudent(
     speak(time) {
       rig?.speak(time);
     },
-    study(time, index, pose) {
-      rig?.seated(time, index, pose);
+    gesture(time) {
+      rig?.savePose();
+      rig?.interact(time);
+    },
+    study(time, index, pose, talking, gaze) {
+      rig?.seated(time, index, pose, talking, gaze);
       rig?.savePose();
     },
     inspect(dt, looking, time) {
@@ -160,11 +170,12 @@ export function createStudent(
       }
       walk.timeScale = jump ? 0.4 : Math.min(2.1, speed / 1.48);
       mixer.update(dt);
-      if (role === "teacher" || role === "speaker" || reaction) rig.savePose();
+      if (role === "teacher" || role === "speaker" || reaction || this.countering)
+        rig.savePose();
     },
   };
 }
-export function pedestrians(scene, shadowTexture, seats, friends) {
+export function pedestrians(scene, shadowTexture, seats, friends, clear) {
   const paths = [
     [-90, -40, 60, -40, 1.28],
     [-84, -39, 68, -39, 1.28],
@@ -190,6 +201,8 @@ export function pedestrians(scene, shadowTexture, seats, friends) {
       [0xffffff, 0xfff2df, 0xb7d5ff, 0xdec3c1, 0x8aa3bb][i % 5],
     ),
   );
+  const outdoors = (x, z) => groundHeight(x, z) + 0.02;
+  const routes = paths.map((path) => walkingRoute(...path, outdoors, clear));
   // Quiet routes keep the centre of the foyer and both landings unobstructed.
   const locals = [
     [-4.43, 6.64, -4.43, 6.64, 0, "arjun", 0x84a4ab],
@@ -215,23 +228,21 @@ export function pedestrians(scene, shadowTexture, seats, friends) {
     );
     shadow.rotation.x = -Math.PI / 2;
     scene.add(shadow);
+    const walk = walkingRoute(
+      x - 7, -128 - d, X - 7, -128 - D, 1.12,
+      () => base + f * level + 0.03, clear,
+    );
+    if (x === X && d === D) model.root.rotation.y = Math.PI;
     return (time, dt, pos) => {
-      const distance = Math.hypot(X - x, D - d);
-      const t = distance ? ((time * 1.12) / distance) % 2 : 0;
-      const u = 1 - Math.abs(1 - t);
+      const speed = walk(time, dt, pos, model.root, model.countering);
+      if (x === X && d === D && !model.countering)
+        turnToward(model.root, Math.PI, dt);
       const p = model.root.position;
-      p.set(x + (X - x) * u - 7, 2.53 + f * 4.25, -128 - d - (D - d) * u);
       model.root.visible = shadow.visible =
         pos.distanceToSquared(p) < 25 * 25 && Math.abs(p.y - pos.y) < 5;
       if (!model.root.visible) return;
       shadow.position.copy(p);
-      const goal = distance
-        ? Math.atan2(x - X, D - d) + (t > 1 ? Math.PI : 0)
-        : Math.PI;
-      const delta = goal - model.root.rotation.y;
-      model.root.rotation.y +=
-        Math.atan2(Math.sin(delta), Math.cos(delta)) * Math.min(1, dt * 9);
-      model.animate(dt, distance ? 1.12 : 0, false);
+      model.animate(dt, speed, false);
     };
   });
 
@@ -260,7 +271,7 @@ export function pedestrians(scene, shadowTexture, seats, friends) {
   const seatBounds = new T.Sphere(new T.Vector3(), 1.07);
   let occupied,
     lastPose = -1;
-  function seatStudents(time, floor, frustum) {
+  function seatStudents(time, floor, frustum, reserved) {
     const layout = layouts[floor];
     const changed = layout !== occupied;
     if (changed) {
@@ -286,9 +297,9 @@ export function pedestrians(scene, shadowTexture, seats, friends) {
       const { room, pose } = layout[i];
       seatBounds.center.copy(root.position);
       seatBounds.center.y += 0.73;
-      const visible =
+      const visible = !(reserved && floor === 6 && pose === "lounge") && (
         !room ||
-        (room.visible && (!frustum || frustum.intersectsSphere(seatBounds)));
+        (room.visible && (!frustum || frustum.intersectsSphere(seatBounds))));
       if (visible && (animate || !root.visible)) student.study(time, i, pose);
       root.visible = visible;
     }
@@ -307,26 +318,36 @@ export function pedestrians(scene, shadowTexture, seats, friends) {
   shadow.rotation.x = -Math.PI / 2;
   let examTime = 0,
     active = false;
-  function examine(dt, onFloor) {
+  function examine(dt, onFloor, pos) {
     if (!onFloor && active === false) return;
     const entering = onFloor && active !== true;
     active = onFloor;
     const teacher = invigilator.root;
     teacher.visible = shadow.visible = onFloor;
     if (!onFloor) return;
-    examTime += dt;
-    const { x, d, heading, speed } = patrol(examTime);
-    teacher.position.set(x - 7, floor4 + 0.012, -128 - d);
+    const { x, d, heading, speed } = patrol(examTime + dt);
+    const waiting = !entering && overlaps(x - 7, floor4, -128 - d, pos);
+    if (!waiting) {
+      examTime += dt;
+      teacher.position.set(x - 7, floor4 + 0.012, -128 - d);
+    }
     shadow.position.copy(teacher.position);
     const delta = heading - teacher.rotation.y;
     teacher.rotation.y +=
       Math.atan2(Math.sin(delta), Math.cos(delta)) *
       (entering ? 1 : Math.min(1, dt * 7.4));
-    invigilator.animate(dt, speed, false);
-    invigilator.inspect(dt, speed === 0 ? 1 : 0, examTime);
+    invigilator.animate(dt, waiting ? 0 : speed, false);
+    invigilator.inspect(dt, waiting || speed === 0 ? 1 : 0, examTime);
   }
   let initialized = false;
-  people.push(...students, invigilator, ...sitting);
+  people.push(...students);
+  const names = [
+    "Haris", "Ayesha", "Zain", "Bilal", "Talha", "Hira", "Daniyal", "Omar",
+    "Hamza", "Noor", "Waleed", "Sana", "Faris", "Usman", "Zoya", "Hassan",
+    "Ammar", "Maha", "Zubair", "Saad", "Maryam", "Adil", "Rayan", "Iqra", "Ahmad",
+  ];
+  people.forEach(({ root }, index) => { root.name = names[index] || "Student"; });
+  people.push(invigilator, ...sitting);
   const speaker = createStudent(scene, "arjun", 0xb0c7d3, false, "speaker");
   speaker.root.position.set(2.261, 1.774, -82.67);
   speaker.root.rotation.y = Math.PI / 2;
@@ -352,6 +373,10 @@ export function pedestrians(scene, shadowTexture, seats, friends) {
     scene.add(contact);
     return contact;
   });
+  function turnToward(root, yaw, dt) {
+    const angle = yaw - root.rotation.y;
+    root.rotation.y += Math.atan2(Math.sin(angle), Math.cos(angle)) * Math.min(1, 7 * dt);
+  }
   const body = new T.Sphere(new T.Vector3(), 2.1);
   const update = (
     time,
@@ -361,6 +386,7 @@ export function pedestrians(scene, shadowTexture, seats, friends) {
     frustum,
     exterior = true,
     event = -1,
+    reserved = false,
   ) => {
     if (!initialized) {
       for (const pupil of sitting) pupil.root.visible = false;
@@ -376,31 +402,43 @@ export function pedestrians(scene, shadowTexture, seats, friends) {
     for (let i = friendIndex; i < fixedCount; i++) {
       const friend = people[i],
         { root, home } = friend;
+      const contact = contacts[i - friendIndex];
+      if (friend.trail) {
+        contact.visible = root.visible && !reserved;
+        contact.position.copy(root.position);
+        contact.position.y += 0.042;
+        contact.rotation.z = root.rotation.y;
+        continue;
+      }
       root.position.copy(home.position);
-      root.rotation.y = home.yaw;
+      const distance = pos.distanceToSquared(root.position);
       root.visible =
         (home.level ? floor === home.level : exterior) &&
-        pos.distanceToSquared(root.position) < 48 ** 2;
-      const contact = contacts[i - friendIndex];
+        distance < 48 ** 2;
+      if (!root.visible || distance > 7 ** 2) friend.greeting = undefined;
       contact.visible = root.visible;
       if (root.visible) {
         contact.position.copy(root.position);
         contact.position.y += home.level ? 0.005 : 0.04;
         contact.rotation.z = home.yaw;
         friend.animate(dt, 0, false);
+        if (!friend.countering && !friend.reacting) {
+          const near = distance < 5.6 ** 2 && Math.abs(root.position.y - pos.y) < 1.6;
+          const face = Math.atan2(root.position.x - pos.x, root.position.z - pos.z);
+          turnToward(root, near ? face : home.yaw, dt);
+          if (near && friend.greeting === undefined) friend.greeting = time;
+          const since = time - friend.greeting;
+          if (since < 1.38) friend.wave(since);
+        }
       }
     }
-    examine(dt, floor === 4);
-    seatStudents(time, floor, frustum);
+    examine(dt, floor === 4, pos);
+    seatStudents(time, floor, frustum, reserved);
     for (const update of locals) update(time, dt, pos);
-    paths.forEach(([x, z, u, v, speed], i) => {
-      const length = Math.hypot(x - u, z - v),
-        t = ((time * speed) / length) % 2,
-        f = 1 - Math.abs(1 - t);
+    routes.forEach((walk, i) => {
       const student = students[i],
         root = student.root;
-      root.position.set(x + (u - x) * f, 0.02, z + (v - z) * f);
-      root.position.y += groundHeight(root.position.x, root.position.z);
+      const speed = walk(time, dt, pos, root, student.countering);
       body.center.copy(root.position);
       body.center.y += 0.91;
       const distance = root.position.distanceToSquared(pos);
@@ -409,11 +447,6 @@ export function pedestrians(scene, shadowTexture, seats, friends) {
         distance < 58 * 58 &&
         (distance < 18 * 18 || !frustum || frustum.intersectsSphere(body));
       if (!root.visible) return;
-      const heading = Math.atan2(x - u, z - v) + (t > 1 ? Math.PI : 0);
-      const gap = heading - root.rotation.y;
-      root.rotation.y +=
-        Math.atan2(Math.sin(gap), Math.cos(gap)) * Math.min(1, dt * 10);
-
       student.animate(dt, speed, false);
     });
     for (let i = 0; i < fixedCount; i++)

@@ -84,7 +84,27 @@ export function poseRig(actor) {
     }
     for (const [j, q] of applied) j.quaternion.copy(q);
   }
-  function seated(time, variant, pose = "exam") {
+  // The shoulder leads the wrist. Let one hand settle before the other rises.
+  function gesture(limb, t, weight, seated) {
+    const { sign, arm, elbow, hand, fingers } = limb;
+    const phase = 1.65 * t + sign * Math.PI / 2;
+    const pulse = (0.5 + 0.5 * Math.sin(phase)) ** 2;
+    const lift = weight * pulse * (0.82 + 0.18 * Math.sin(t * 5));
+    const sweep = weight * Math.cos(phase) * pulse;
+    aim(arm, elbow, sign * (0.033 + 0.058 * lift), -0.29, (seated ? 0.09 : 0.015) + 0.105 * lift);
+    aim(elbow, hand, sign * (-0.102 + 0.13 * sweep),
+      (seated ? -0.12 : -0.23) + (seated ? 0.32 : 0.43) * lift,
+      (seated ? 0.24 : 0.105) + (seated ? 0 : 0.115) * lift);
+    if (fingers) aim(hand, fingers, sign * (-0.036 + 0.06 * sweep),
+      (seated ? -0.044 : -0.088) + (seated ? 0.093 : 0.14) * lift, seated ? 0.084 : 0.05 + 0.045 * lift);
+  }
+  function interact(time) {
+    start();
+    rotate(joints.Head, 0.043 * Math.sin(time * 4.2));
+    rotate(joints.Spine, 0.048 * Math.sin(time * 1.65), 0, 1, 0);
+    for (const limb of sides) gesture(limb, time, 1, false);
+  }
+  function seated(time, variant, pose = "exam", talking = 0, gaze = 0) {
     const relaxed = pose === "lecture" || pose === "lounge";
     const reading = pose === "reading";
     const dining = pose === "dining";
@@ -100,6 +120,11 @@ export function poseRig(actor) {
     );
     rotate(joints.Spine, relaxed ? 0.025 * shift - 0.05 : 0.07 + 0.105 * shift);
     rotate(joints.Spine1, 0.038 * thinking, 0, 0, 1);
+    if (pose === "lounge") {
+      rotate(joints.Head, gaze, 0, 1, 0);
+      rotate(joints.Head, talking * 0.065 * Math.sin(t * 4.6));
+      rotate(joints.Spine, talking * (0.095 + 0.025 * Math.cos(t * 3)));
+    }
     rotate(
       joints.Neck,
       relaxed
@@ -136,9 +161,7 @@ export function poseRig(actor) {
       );
       aim(ankle, toe, 0.023 * sign, -0.098, 0.167);
       if (relaxed) {
-        aim(arm, elbow, 0.031 * sign, -0.29, 0.076 + 0.023 * shift);
-        aim(elbow, hand, -0.119 * sign, -0.126, 0.239);
-        if (fingers) aim(hand, fingers, -0.036 * sign, -0.041, 0.084);
+        gesture(sign < 0 ? sides[0] : sides[1], t, talking, true);
         continue;
       }
       const key =
@@ -154,6 +177,17 @@ export function poseRig(actor) {
       if (fingers)
         aim(hand, fingers, -sign * 0.024, -0.029 + 0.019 * key, 0.091);
     }
+  }
+  function wave(t) {
+    start();
+    const { arm, elbow, hand, fingers } = sides[0];
+    const weight = T.MathUtils.smoothstep(t, 0, 0.28) *
+      (1 - T.MathUtils.smoothstep(t, 1.04, 1.38));
+    const sway = Math.sin(12 * t);
+    aim(arm, elbow, -0.26, -0.058 + 0.02 * sway, 0.155, weight);
+    aim(elbow, hand, -0.05 + 0.09 * sway, 0.32, 0.06, weight);
+    if (fingers) aim(hand, fingers, 0.074 * Math.sin(12 * t - 0.52), 0.14, 0.01, weight);
+    rotate(joints.Head, -0.09 * weight, 0, 0, 1);
   }
   function speak(time) {
     start();
@@ -369,7 +403,9 @@ export function poseRig(actor) {
   }
   return {
     seated,
+    wave,
     speak,
+    interact,
     inspect,
     savePose,
     restorePose,

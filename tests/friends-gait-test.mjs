@@ -633,7 +633,8 @@ for (const [label, spd, scale] of cases) {
   // Also test punch overlay compatibility (mirrors tests/punch.mjs).
   const p = spawn(aliGltf);
   for (let k = 0; k < 30; k++) p.step(dt, 0);
-  p.rigHelper.punch(0.18, -1, false);
+  p.rigHelper.punch(0.18, -1, false,
+    { kind: "jab", hit: 0.165, duration: 0.41, pitch: 0 }, 1);
   p.root.updateMatrixWorld(true);
   const hand = p.wpWorld(p.rig.RightHand);
   console.log({ punchHandWorld: hand.toArray().map((n) => +n.toFixed(3)) });

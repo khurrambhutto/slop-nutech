@@ -284,6 +284,33 @@ export function characterPicker(friends, choose) {
       }
       badge(0);
       new ResizeObserver(() => draw()).observe(canvas);
+      // The portraits are drawn now. Release this second WebGL context and
+      // its copies of all six characters until the picker is visible again,
+      // which keeps GPU memory low on phones. Three.js restores it on demand.
+      const section = canvas.closest("section");
+      let asleep = false;
+      const sleep = () => {
+        const hidden = section.hidden || !section.closest("dialog")?.open;
+        if (hidden === asleep) return;
+        asleep = hidden;
+        if (hidden) {
+          cancelAnimationFrame(loop);
+          loop = 0;
+          renderer.forceContextLoss();
+        } else renderer.forceContextRestore();
+      };
+      canvas.addEventListener("webglcontextrestored", () => {
+        renderer.shadowMap.needsUpdate = true;
+        draw();
+        animate();
+      });
+      const watch = new MutationObserver(sleep);
+      watch.observe(section, { attributes: true, attributeFilter: ["hidden"] });
+      watch.observe(section.closest("dialog"), {
+        attributes: true,
+        attributeFilter: ["open"],
+      });
+      sleep();
       this.ready = true;
     },
     open(player) {

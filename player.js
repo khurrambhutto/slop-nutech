@@ -9,8 +9,10 @@ import { groundHeight } from "./layout";
 import { locomotion } from "./motion";
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
-const loader = new GLTFLoader(),
+// Production builds store the six friends with Meshopt compression.
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder),
   models = new Map();
 export function model(name) {
   if (!models.has(name))

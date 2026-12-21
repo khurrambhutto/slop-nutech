@@ -77,7 +77,7 @@ The game includes the generated `public/art/campus/models.glb`. The editable sho
 4. [audience.mjs](assets/source/audience.mjs) creates smaller index buffers for distant audience members. They share the original character textures and vertex data.
 5. [materials.mjs](assets/source/materials.mjs) converts the [source textures](assets/materials) to WebP at their original dimensions. The brick normal map stays in JPEG format to preserve fine surface detail.
 
-The six rigged models in `public/friends/` use the existing Rocketbox skeleton and animation clips. [The generator](scripts/characters/sculpt.mjs) uses the local base model, procedural clothing and precomputed rig deformations. Run `npm run friends:build` to rebuild and recalibrate standing height. This needs Chrome for the calibration step. Edit [proportions.js](proportions.js) to adjust estimated heights. The reference photos and raw face landmarks are not required.
+The six rigged models in `public/friends/` use the existing Rocketbox skeleton and animation clips. [The generator](scripts/characters/sculpt.mjs) uses the local base model, procedural clothing and precomputed rig deformations. Run `npm run friends:build` to rebuild and recalibrate standing height. This needs Chrome for the calibration step. Edit [proportions.js](proportions.js) to adjust estimated heights. The reference photos and raw face landmarks are not required. The sources stay at full precision. `npm run build` runs [pack-friends.mjs](scripts/pack-friends.mjs), which compresses the copies in `dist/friends` with Meshopt and 16-bit positions, from 68 MB to 19 MB.
 
 ## Verification
 

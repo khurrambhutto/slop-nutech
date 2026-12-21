@@ -1,5 +1,5 @@
 import * as T from "three";
-import { level } from "./floors";
+import { level, besideCore, touchesCore } from "./floors";
 
 const tau = 2 * Math.PI,
   right = -Math.PI / 2,
@@ -158,37 +158,35 @@ export function exam({
     pine,
     paper,
   );
-  for (const x of [-4.56, 4.41]) {
+  // The stair core beside the lifts takes the west side of the lobby.
+  for (const x of [4.41]) {
     prop("Areca", x, a, 12.32, 0, 1.38);
     hit(x, 12.32, 0.74, 0.74, 4, 1.76);
   }
-  for (const d of [4.21, 8.2, 12.15]) {
+  for (const d of [4.21]) {
     prop("PlumSofa", -5.78, a, d, Math.PI / 2);
     hit(-5.78, d, 1.12, 2.15, 4, 0.92);
     B(-6.483, a + 2.1, d, 0.137, 1.682, 2.61, "#a05e32", wood);
-    label(
-      -6.38,
-      a + 2.11,
-      d,
-      2.49,
-      1.54,
-      d < 6 ? "04" : d < 10 ? "LABS" : "401",
-      pine,
-      paper,
-      Math.PI / 2,
-    );
+    label(-6.38, a + 2.11, d, 2.49, 1.54, "04", pine, paper, Math.PI / 2);
   }
   for (const d of [2.12, 16.1]) {
     prop("Areca", 21.97, a, d, 0, 1.18);
     hit(21.97, d, 0.56, 0.56, 4, 1.6);
   }
-  B(8.12, a + 4.16, 9, 29.61, 0.201, 18, paper);
+  besideCore(8.12, 9, 29.61, 18, (x, d, w, l) =>
+    B(x, a + 4.16, d, w, 0.201, l, paper),
+  );
   for (let x = -6; x < 23; x += 1.2)
-    B(x, a + 4.05, 9, 0.02, 0.026, 18, "#bbc1b9");
+    besideCore(x, 9, 0.02, 18, (x, d, w, l) =>
+      B(x, a + 4.05, d, w, 0.026, l, "#bbc1b9"),
+    );
   for (let d = 0.6; d < 18; d += 1.2)
-    B(8.1, a + 4.05, d, 29.48, 0.024, 0.021, "#bbc1b9");
+    besideCore(8.1, d, 29.48, 0.021, (x, d, w, l) =>
+      B(x, a + 4.05, d, w, 0.024, l, "#bbc1b9"),
+    );
   for (let x = -5.4; x <= 22; x += 3.6) {
     for (let d of [1.78, 5.4, 9, 12.6, 16.2]) {
+      if (touchesCore(x, d, 1.12, 0.8)) continue;
       B(x, a + 4.015, d, 1.12, 0.059, 0.799, alloy);
       B(x, a + 3.975, d, 1.036, 0.039, 0.726, "#fff9ed", light);
       for (let j of [-1, 0, 1])

@@ -1,3 +1,5 @@
+import { setting } from "./hud.js";
+
 const modes = ["Auto", "Performance", "High", "Ultra"];
 const details = [
   "Adaptive resolution",
@@ -21,23 +23,30 @@ export function pixelRatio(width, height, dpr, mode, factor = 1) {
   return Math.min(normal, 1.5, 2560 / Math.max(width, height)) * factor;
 }
 
-// Average over real, unpaused frames. Recover detail more cautiously than we
-// drop it to avoid flicker when a room sits near the target frame rate.
+// Average over real, unpaused frames and aim for a steady 60. Drop detail
+// quickly, then recover cautiously. A level that proved too slow is retried
+// after a growing pause, so a busy view settles instead of pulsing.
 export function adaptiveScale() {
   let frames = 0,
     seconds = 0,
     scale = 1,
-    fast = 0;
+    fast = 0,
+    patience = 2,
+    raised = false;
   return (dt) => {
     if (dt <= 0 || dt > 0.18) return scale;
     seconds += dt;
     frames++;
-    if (seconds < 2) return scale;
+    if (seconds < 1.2) return scale;
     const fps = frames / seconds;
-    fast = fps >= 51 ? fast + 1 : 0;
-    if (fps < 33) scale = Math.max(0.64, scale - (fps < 24 ? 0.18 : 0.09));
-    if (fast >= 3) {
-      scale = Math.min(1, scale + 0.09);
+    fast = fps >= 57 ? fast + 1 : 0;
+    if (fps < 53 && scale > 0.64) {
+      if (raised) patience = Math.min(24, patience * 2);
+      scale = Math.max(0.64, scale - (fps < 32 ? 0.18 : fps < 45 ? 0.12 : 0.06));
+      raised = false;
+    } else if (fast >= patience && scale < 1) {
+      scale = Math.min(1, scale + 0.06);
+      raised = true;
       fast = 0;
     }
     seconds = frames = 0;
@@ -68,7 +77,7 @@ export function graphics(renderer, camera, sun) {
   function apply() {
     factor = 1;
     adjust = adaptiveScale();
-    button.textContent = "Graphics · " + modes[mode];
+    setting(button, "Graphics", modes[mode]);
     renderer.shadowMap.enabled = mode !== 1;
     sun.shadow.needsUpdate = true;
     resize();

@@ -19,6 +19,7 @@ import {
   nearestStop,
 } from "./floors";
 import { stairCore } from "./stairs";
+import { fittings } from "./fittings";
 import { exam } from "./exam";
 import { cafe } from "./cafe";
 import { library, stairwell } from "./library";
@@ -817,7 +818,7 @@ export function makeInterior(scene) {
   }
   function desk(x, d, i, len, top) {
     const a = i * level;
-    R(x, a + 0.763, d, 0.79, 0.068, len, top, wood);
+    R(x, a + 0.763, d, 0.79, 0.068, len, top, top === "#f1f0ec" ? standard : wood);
     B(x - 0.39, a + 0.75, d, 0.018, 0.081, len, silver);
     for (let s of [-1, 1]) {
       B(x, a + 0.36, d + s * (len / 2 - 0.12), 0.07, 0.74, 0.07, coal);
@@ -861,11 +862,11 @@ export function makeInterior(scene) {
     for (let j = 0; j < 3; j++) {
       const x = 12.3 + j * 3.19;
       for (let d of [2.47, 9.02, 15.5]) {
-        desk(x, d, i, 4.04, i ? "#ffbd7b" : "#efdcc3");
+        desk(x, d, i, 4.04, i ? "#f1f0ec" : "#efdcc3");
         B(x + 0.25, a + 0.51, d, 0.071, 0.45, 3.8, i ? "#35414a" : "#e4e0cf");
         for (let k = -1; k <= 1; k++) {
           const z = d + k * 1.31;
-          chair(x - 0.81, z, i, -1, i ? "#344355" : "#576675");
+          chair(x - 0.81, z, i, -1, i ? "#4b2129" : "#576675");
           if (!i) {
             B(x + 0.15, 1.103, z, 0.053, 0.39, 0.078, coal);
             R(x + 0.15, 0.838, z, 0.37, 0.04, 0.33, coal);
@@ -985,10 +986,12 @@ export function makeInterior(scene) {
     paint,
     downlight,
     metal,
+    marble,
     light,
     glass,
     wood,
     prop,
+    R,
     actions,
     occupy(floor, x, d, yaw, pose) {
       seats[floor].push({ x, d, yaw, pose, room: section() });
@@ -1001,6 +1004,7 @@ export function makeInterior(scene) {
   exam(kit);
   library(kit);
   stairCore(kit);
+  const animateFittings = fittings(kit);
   const ready = Promise.all([...extras.values()].map((batch) => batch.build()));
   zone = "atrium";
   // Recessed daylight bays, suspended acoustic fins and door numbers.
@@ -1470,6 +1474,7 @@ export function makeInterior(scene) {
     visible.pickup = visible.cafe && chaiReady();
     for (const [key, section] of zones)
       section.visible = !!visible[key] && !closed;
+    animateFittings(dt, visible);
     for (const m of monitors) m.visible = activeScreens;
     return outside && !closed;
   }

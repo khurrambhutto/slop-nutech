@@ -13,30 +13,28 @@
   <body class="front">
     <div id="scenery" aria-hidden="true"></div>
     <canvas id="world"></canvas>
-    <header>
-      <img src="/seal.png" alt="" id="seal" width="48" height="48" />
-      <div>
-        <div id="brand">SLOP<span>NUTECH</span></div>
-        <small>Islamabad</small>
-      </div>
-    </header>
-    <nav>
+    <div id="landmarks" hidden></div>
+    <div id="speech" aria-hidden="true"></div>
+    <div id="reticle" aria-hidden="true"></div>
+    <div id="profile">
       <button
         id="character"
         title="Choose character (C)"
         aria-label="Choose character"
       >
         <canvas width="112" height="112"></canvas><span>Khurram</span>
-        <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></svg>
+        <small id="cupStars" aria-hidden="true">☆☆☆☆☆☆</small>
       </button>
-      <div id="clock">
-        <svg viewBox="0 0 24 24" stroke="#ffce44">
-          <circle cx="12" cy="12" r="4" fill="#ffce44" />
-          <path
-            d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"
-          /></svg
-        ><b>05:20 PM</b>
-      </div>
+      <button hidden id="followers"></button>
+    </div>
+    <canvas id="compass" aria-hidden="true"></canvas>
+    <nav>
+      <div id="clock"><b>05:20 PM</b></div>
+      <button id="overview" aria-label="Bird’s-eye view" title="Bird’s-eye view (B)" aria-pressed="false">
+        <svg viewBox="0 0 24 24">
+          <path d="m12 3 9 5-9 5-9-5zM3 12.5l9 5 9-5M3 17l9 5 9-5" />
+        </svg>
+      </button>
       <button id="camera" aria-label="Switch camera" title="Switch camera (V)">
         <svg viewBox="0 0 24 24">
           <path d="M3 7h4l2-3h6l2 3h4v13H3z" />
@@ -51,7 +49,7 @@
       </button>
       <button id="pause" aria-label="Pause">
         <svg viewBox="0 0 24 24">
-          <path stroke-width="4" d="M8 6v12m8-12v12" />
+          <path stroke-width="3.4" d="M8 6v12m8-12v12" />
         </svg>
       </button>
     </nav>
@@ -60,37 +58,24 @@
         <canvas width="400" height="400" id="mini"></canvas>
       </button>
       <div id="location">
-        <small
-          ><svg viewBox="0 0 24 24">
-            <path d="M12 22S4 14 4 9a8 8 0 1 1 16 0c0 5-8 13-8 13Z" />
-            <circle cx="12" cy="9" r="2.5" /></svg
-          ><span id="floorLabel">Campus</span></small
+        <small><span id="floorLabel">Campus</span></small
         ><strong>Main Entrance</strong>
       </div>
     </div>
-    <aside>
-      <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</div>
-      <div><kbd>Shift</kbd> Sprint</div>
-      <div><kbd>Space</kbd> Jump</div>
-      <div><kbd>E</kbd> Interact</div>
-      <div><kbd>T</kbd> Student actions</div>
-      <div><kbd>X</kbd> Punch</div>
-      <div><kbd>M</kbd> Map</div>
-    </aside>
+    <aside></aside>
     <div id="touch">
       <div id="pad"><i></i></div>
       <button id="punch">Punch</button><button id="run">Run</button
       ><button id="jump">Jump</button>
     </div>
     <div id="prompts">
-      <button hidden id="followers"></button>
-      <button hidden id="talk">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a7 6 0 0 1 14 0v2M19 7v6m-3-3h6"/></svg>
-        <span></span>
-      </button>
       <button hidden id="interact"></button>
+      <button hidden id="talk"></button>
     </div>
-    <div id="toast"></div>
+    <div id="toast" role="status"></div>
+    <div id="discovery" aria-hidden="true">
+      <small>Place discovered</small><strong></strong><span></span>
+    </div>
     <dialog>
       <button id="close" aria-label="Close">
         <svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" /></svg>
@@ -101,6 +86,17 @@
           <div class="subtitle">Campus Roam</div>
         </div>
         <h1 id="pausedTitle" hidden>Paused</h1>
+        <div id="status" hidden>
+          <img src="/seal.png" alt="" id="seal" width="64" height="64" />
+          <small>You are at</small>
+          <strong id="statusPlace"></strong>
+          <dl>
+            <div><dt>Playing as</dt><dd id="statusName"></dd></div>
+            <div><dt>Places visited</dt><dd id="statusVisits"></dd></div>
+            <div><dt>Campus Cup</dt><dd id="statusCup"></dd></div>
+            <div><dt>Friends with you</dt><dd id="statusFriends"></dd></div>
+          </dl>
+        </div>
         <div id="loading" role="status">
           <strong>Loading campus</strong>
           <progress max="1" aria-label="Campus assets loaded"></progress>
@@ -110,6 +106,7 @@
           <button id="play"><svg viewBox="0 0 24 24"><path d="M6 4l13 8-13 8z" fill="currentColor"/></svg><span>Play</span></button>
           <button id="resume" hidden><svg viewBox="0 0 24 24"><path d="M6 4l13 8-13 8z" fill="currentColor"/></svg>Resume</button>
           <button id="travel" hidden><svg viewBox="0 0 24 24"><path d="M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16"/></svg>Campus map</button>
+          <button id="fly" hidden><svg viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5zM3 12.5l9 5 9-5M3 17l9 5 9-5"/></svg>Bird’s-eye view</button>
           <button id="changeCharacter"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-1a8 6 0 0116 0v1z"/></svg>Characters</button>
           <button id="selectScene"><svg viewBox="0 0 24 24"><path d="M3 9h18v12H3zM3 9 2 5l18-3 1 4zM7 4l4 4m2-5 4 4"/></svg>Scenes</button>
           <button id="options"><svg viewBox="0 0 24 24"><path d="M3 6h4m4 0h10M3 12h11m4 0h3M3 18h5m4 0h9"/><circle cx="9" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg>Settings</button>
@@ -124,83 +121,72 @@
       <section id="settings" hidden>
         <h1 id="settingsTitle">Settings</h1>
         <div class="preferences">
-          <button id="quality">Graphics · Auto</button>
-          <p id="qualityInfo"></p>
-          <button id="fullscreen">Fullscreen</button>
-          <button id="view">Camera</button>
-          <button id="hints">Control hints</button>
-          <button id="mute">Sound</button>
-          <label>Master volume <output for="volume"></output><input id="volume" type="range" min="0" max="100" step="5" value="100"></label>
-          <label>Look sensitivity <output for="sensitivity"></output><input id="sensitivity" type="range" min="25" max="200" step="5" value="100"></label>
+          <div>
+            <h2>Display</h2>
+            <button id="quality">Graphics · Auto</button>
+            <p id="qualityInfo"></p>
+            <button id="fullscreen">Fullscreen</button>
+            <button id="hints">Control hints</button>
+          </div>
+          <div>
+            <h2>Camera and sound</h2>
+            <button id="view">Camera</button>
+            <label>Look sensitivity <output for="sensitivity"></output><input id="sensitivity" type="range" min="25" max="200" step="5" value="100"></label>
+            <button id="mute">Sound</button>
+            <label>Master volume <output for="volume"></output><input id="volume" type="range" min="0" max="100" step="5" value="100"></label>
+          </div>
         </div>
         <button class="back">Back</button>
       </section>
       <section id="controls" hidden>
         <h1 id="controlsTitle">Controls</h1>
         <div class="guide">
-          <dl class="desktopHelp">
+          <div class="desktopHelp keys">
             <div>
-              <dt>Walk</dt>
-              <dd>WASD / arrows</dd>
+              <h2>Moving</h2>
+              <dl>
+                <div><dt>Walk</dt><dd><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dd></div>
+                <div><dt>Sprint</dt><dd><kbd>Shift</kbd></dd></div>
+                <div><dt>Jump</dt><dd><kbd>Space</kbd></dd></div>
+                <div><dt>Look around</dt><dd><kbd>Mouse</kbd><kbd>J</kbd><kbd>L</kbd></dd></div>
+                <div><dt>Turn around</dt><dd><kbd>Q</kbd></dd></div>
+              </dl>
             </div>
             <div>
-              <dt>Look around</dt>
-              <dd>Drag / J L</dd>
+              <h2>Campus life</h2>
+              <dl>
+                <div><dt>Interact</dt><dd><kbd>E</kbd></dd></div>
+                <div><dt>Student actions</dt><dd><kbd>T</kbd></dd></div>
+                <div><dt>Punch</dt><dd><kbd>X</kbd><kbd>Click</kbd></dd></div>
+                <div><dt>Manage followers</dt><dd><kbd>G</kbd></dd></div>
+                <div><dt>Characters</dt><dd><kbd>C</kbd></dd></div>
+              </dl>
             </div>
             <div>
-              <dt>Sprint</dt>
-              <dd>Shift</dd>
+              <h2>View</h2>
+              <dl>
+                <div><dt>Campus map</dt><dd><kbd>M</kbd></dd></div>
+                <div><dt>Bird’s-eye view</dt><dd><kbd>B</kbd></dd></div>
+                <div><dt>Camera</dt><dd><kbd>V</kbd></dd></div>
+                <div><dt>Hide display</dt><dd><kbd>H</kbd></dd></div>
+                <div><dt>Fullscreen</dt><dd><kbd>F</kbd></dd></div>
+                <div><dt>Pause</dt><dd><kbd>Esc</kbd><kbd>P</kbd></dd></div>
+              </dl>
             </div>
-            <div>
-              <dt>Jump</dt>
-              <dd>Space</dd>
-            </div>
-            <div>
-              <dt>Interact</dt>
-              <dd>E</dd>
-            </div>
-            <div><dt>Student actions</dt><dd>T</dd></div>
-            <div><dt>Manage followers</dt><dd>G</dd></div>
-            <div>
-              <dt>Punch</dt>
-              <dd>X / click</dd>
-            </div>
-            <div>
-              <dt>Map</dt>
-              <dd>M</dd>
-            </div>
-            <div>
-              <dt>Turn around</dt>
-              <dd>Q</dd>
-            </div>
-            <div>
-              <dt>Characters</dt><dd>C</dd></div><div><dt>Camera</dt>
-              <dd>V</dd>
-            </div>
-            <div>
-              <dt>Hide display</dt>
-              <dd>H</dd>
-            </div>
-            <div>
-              <dt>Fullscreen</dt>
-              <dd>F</dd>
-            </div>
-            <div>
-              <dt>Pause</dt>
-              <dd>Esc / P</dd>
-            </div>
-          </dl>
+          </div>
           <p class="desktopHelp">
-            Click once to capture the mouse. Click again to punch. Press Esc to
-            pause and release the mouse, or close an open menu.
+            Click once to capture the mouse, then click to punch. Esc releases
+            it. In bird’s-eye view, drag to turn, scroll to zoom and choose a
+            label to land there.
           </p>
           <p class="mobileHelp">
             Use the left stick to move. Drag on the right to look around. Tap a
-            prompt to choose an action and the mini-map to travel.
+            prompt to choose an action and the mini-map to travel. In bird’s-eye
+            view, pinch to zoom.
           </p>
           <p>Choose Scenes to join all six friends at a table. While exploring, use Interact to invite a friend along. Open Followers to send one person or everyone home.</p>
           <p>Win rock paper scissors against all six friends for the Campus Cup.</p>
-          <p>Standing students spar with you after a hit. Step away or open student actions to stop.</p>
+          <p>Students remember a hit. Some spar back, some run for it, and everyone expects an apology.</p>
         </div>
         <button class="back">Back</button>
       </section>
@@ -265,13 +251,11 @@
         </div>
       </section>
       <section id="lift" hidden>
-        <small>Academic Block</small>
         <h1 id="liftTitle">Choose a floor</h1>
         <div id="liftStops"></div>
       </section>
       <section id="atlas" hidden>
         <div class="mapSheet">
-          <small>Slop NUTECH &nbsp; / &nbsp; ISLAMABAD</small>
           <h1 id="mapTitle">Campus map</h1>
           <canvas
             width="940"

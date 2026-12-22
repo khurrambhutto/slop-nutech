@@ -25,6 +25,39 @@ export function model(name) {
     );
   return models.get(name);
 }
+// The sculpted friends carry up to 280,000 triangles for the close-up picker.
+// During play they swap to reduced copies that follow the same skeleton.
+async function reducedMeshes(name, actor, level) {
+  const file = "friends/lod/" + name.split("/").pop() + "-" + level;
+  const { scene } = await model(file);
+  const bones = {};
+  actor.traverse((o) => {
+    if (o.isBone) bones[o.name] = o;
+  });
+  const sources = [];
+  scene.traverse((o) => {
+    if (o.isSkinnedMesh) sources.push(o);
+  });
+  return sources.map((source) => {
+    const full = actor.getObjectByName(source.name);
+    const mesh = new T.SkinnedMesh(source.geometry, full.material);
+    mesh.name = source.name + "_" + level;
+    // Quantized positions fold their scale into these inverse bind matrices.
+    const { skeleton } = source;
+    mesh.bind(
+      new T.Skeleton(
+        skeleton.bones.map((bone) => bones[bone.name]),
+        skeleton.boneInverses,
+      ),
+      source.bindMatrix,
+    );
+    mesh.frustumCulled = mesh.castShadow = false;
+    mesh.receiveShadow = true;
+    mesh.visible = false;
+    full.parent.add(mesh);
+    return mesh;
+  });
+}
 export function createStudent(
   scene,
   name = "arjun",
@@ -43,7 +76,14 @@ export function createStudent(
     idle,
     walk,
     stance = 1,
-    moving = false;
+    moving = false,
+    detail = "full",
+    armsOnly = false;
+  const levels = {};
+  function showLevel() {
+    for (const [name, meshes] of Object.entries(levels))
+      for (const mesh of meshes) mesh.visible = !armsOnly && name === detail;
+  }
   const ready = model(name).then(async (gltf) => {
     const actor = clone(gltf.scene);
     if (controlled) {
@@ -92,6 +132,19 @@ export function createStudent(
         facial = expression(actor, root.name);
         drive = locomotion(actor, mixer, idle, walk);
         showArms = firstPersonArms(actor);
+        if (name.startsWith("friends/") && role === "friend") {
+          levels.full = [];
+          actor.traverse((o) => {
+            if (o.isMesh && o.visible) levels.full.push(o);
+          });
+          [levels.near, levels.far] = await Promise.all(
+            ["near", "far"].map((level) => reducedMeshes(name, actor, level)),
+          );
+          // One silhouette is enough for the character shadow pass.
+          root.userData.shadowMeshes = levels.far;
+          detail = "near";
+          showLevel();
+        }
       }
     } else {
       moving = true;
@@ -130,11 +183,21 @@ export function createStudent(
       );
     },
     armView(enabled) {
+      armsOnly = enabled;
       showArms?.(enabled);
+      showLevel();
+    },
+    // Camera distance picks the mesh. A little overlap prevents flicker.
+    view(distance) {
+      if (!levels.near) return;
+      const next = distance > (detail === "far" ? 9 : 10) ? "far" : "near";
+      if (next === detail) return;
+      detail = next;
+      showLevel();
     },
     strike(t, side, first, swing) {
       rig?.punch(t, side, first, swing, stance);
-      showArms?.(first);
+      this.armView(first);
       if (first) root.visible = true;
     },
     speak(time) {
@@ -176,6 +239,13 @@ export function createStudent(
     },
   };
 }
+// A reaction such as running away borrows the walker. The route's own clock
+// waits meanwhile, so the walk resumes from the same spot.
+function stride(walk, student, time, dt, pos) {
+  const busy = student.countering || !!student.act;
+  const speed = walk(time, dt, pos, student.root, busy);
+  return student.act && !student.countering ? student.act(dt, pos) : speed;
+}
 export function pedestrians(scene, shadowTexture, seats, friends, clear) {
   const paths = [
     [-90, -40, 60, -40, 1.28],
@@ -216,7 +286,10 @@ export function pedestrians(scene, shadowTexture, seats, friends, clear) {
     [10.5, 11.99, 19.56, 11.99, 0, "carlos", 0x9fbbcc],
     [20.25, 5.33, 20.25, 10.91, 1, "arjun", 0xb8bfc6],
     [-6.14, 1.04, 5.8, 1.04, 1, "priya", 0xbda995],
-  ].map(([x, d, X, D, f, name, tint]) => {
+    // Two players at the lounge table, facing each other across the net.
+    [-17.93, 7.55, -17.93, 7.55, 1, "carlos", 0xd98f7c, -Math.PI / 2],
+    [-14.13, 7.55, -14.13, 7.55, 1, "arjun", 0x8fc3a4, Math.PI / 2],
+  ].map(([x, d, X, D, f, name, tint, yaw = Math.PI]) => {
     const model = createStudent(scene, name, tint);
     people.push(model);
     const shadow = new T.Mesh(
@@ -233,11 +306,11 @@ export function pedestrians(scene, shadowTexture, seats, friends, clear) {
       x - 7, -128 - d, X - 7, -128 - D, 1.12,
       () => base + f * level + 0.03, clear,
     );
-    if (x === X && d === D) model.root.rotation.y = Math.PI;
+    if (x === X && d === D) model.root.rotation.y = yaw;
     return (time, dt, pos) => {
-      const speed = walk(time, dt, pos, model.root, model.countering);
-      if (x === X && d === D && !model.countering)
-        turnToward(model.root, Math.PI, dt);
+      const speed = stride(walk, model, time, dt, pos);
+      if (x === X && d === D && !model.countering && !model.act)
+        turnToward(model.root, yaw, dt);
       const p = model.root.position;
       model.root.visible = shadow.visible =
         pos.distanceToSquared(p) < 25 * 25 && Math.abs(p.y - pos.y) < 5;
@@ -344,7 +417,7 @@ export function pedestrians(scene, shadowTexture, seats, friends, clear) {
   people.push(...students);
   const names = [
     "Haris", "Ayesha", "Zain", "Bilal", "Talha", "Hira", "Daniyal", "Omar",
-    "Hamza", "Noor", "Waleed", "Sana", "Faris", "Usman", "Zoya", "Hassan",
+    "Hamza", "Noor", "Shayan", "Moiz", "Waleed", "Sana", "Faris", "Usman", "Zoya", "Hassan",
     "Ammar", "Maha", "Zubair", "Saad", "Maryam", "Adil", "Rayan", "Iqra", "Ahmad",
   ];
   people.forEach(({ root }, index) => { root.name = names[index] || "Student"; });
@@ -439,7 +512,7 @@ export function pedestrians(scene, shadowTexture, seats, friends, clear) {
     routes.forEach((walk, i) => {
       const student = students[i],
         root = student.root;
-      const speed = walk(time, dt, pos, root, student.countering);
+      const speed = stride(walk, student, time, dt, pos);
       body.center.copy(root.position);
       body.center.y += 0.91;
       const distance = root.position.distanceToSquared(pos);

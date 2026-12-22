@@ -53,7 +53,7 @@ export function round(move, rival) {
 }
 
 const key = "nutech-rps-wins";
-export function campusActions(friends, picker, close, group, outing, toast) {
+export function campusActions(friends, picker, close, group, outing, toast, forgive) {
   const el = (id) => document.getElementById(id);
   const log = el("chatLog"),
     options = el("replies");
@@ -112,7 +112,24 @@ export function campusActions(friends, picker, close, group, outing, toast) {
     const voice = lines[name] || lines.Student;
     const count = visits.get(other) || 0;
     visits.set(other, count + 1);
-    actions(voice[count % voice.length]);
+    if (person.grudge) apology();
+    else actions(voice[count % voice.length]);
+  }
+  // Someone you hit remembers it until you make peace.
+  function apology() {
+    actions(
+      person.grudge > 2
+        ? "Oh, now you want to talk? My shoulder still hurts."
+        : "You owe me an apology for that punch.",
+    );
+    const sorry = document.createElement("button");
+    sorry.textContent = "Sorry, yaar";
+    sorry.onclick = () => {
+      forgive(person);
+      actions("Chalo, forgiven. But the next chai is on you.");
+      options.firstChild.focus({ preventScroll: true });
+    };
+    options.prepend(sorry);
   }
   function toggleFollow() {
     const leave = !!person.trail;

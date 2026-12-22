@@ -76,14 +76,19 @@ The large auditorium has two side stairways to the stage. Its side exits lead to
 | C                                  | Choose a character                                                             |
 | V                                  | Switch first and third person                                                  |
 | M                                  | Open the map and fast travel                                                   |
+| B                                  | Rise to the bird’s-eye view, or land again                                     |
 | Esc / P                            | Pause and change graphics                                                      |
 | H, F                               | Hide the display, toggle fullscreen                                            |
 
 In third person, use the movement keys or stick to aim a punch in any direction. With no movement input, the character turns toward a nearby target in reach. In first person, aim with the camera. Repeated presses chain a jab, cross, hook and uppercut. Step closer for the hook and uppercut.
 
-Standing students alternate playful jabs after you land a hit. Step out of reach or open student actions to end the exchange. There is no pursuit, blood or health loss.
+Everyone reacts to a hit. Standing students complain and trade playful jabs, and passers-by turn to watch. Keep going and a walking student runs off, then returns to their route. Seated students, the invigilator and the speaker have their own replies. People remember it until you press **T** and choose **Sorry, yaar**. Step out of reach or open student actions to end an exchange. There is no blood or health loss.
 
-On touchscreens, move with the left stick and drag to look around. Tap the map, camera and action buttons. Audio starts on the first input. The speaker toggles sound. Visits and sound preferences are stored locally.
+## Bird’s-eye view
+
+Press **B**, or use the button beside the clock, to rise above the campus. Move with WASD, hold Shift to go faster, drag to turn and scroll or pinch to zoom. Choose a landmark label to land there, or press **B** or Escape to return to where you were standing.
+
+On touchscreens, move with the left stick and drag to look around. Tap the map, camera and action buttons. Audio starts on the first input. The speaker toggles sound. The strip at the top is a compass with the outdoor landmarks. Visits and sound preferences are stored locally.
 
 ## Assets and tools
 
@@ -95,7 +100,7 @@ The game includes the generated `public/art/campus/models.glb`. The editable sho
 4. [audience.mjs](assets/source/audience.mjs) creates smaller index buffers for distant audience members. They share the original character textures and vertex data.
 5. [materials.mjs](assets/source/materials.mjs) converts the [source textures](assets/materials) to WebP at their original dimensions. The brick normal map stays in JPEG format to preserve fine surface detail.
 
-The six rigged models in `public/friends/` use the existing Rocketbox skeleton and animation clips. [The generator](scripts/characters/sculpt.mjs) uses the local base model, procedural clothing and precomputed rig deformations. Run `npm run friends:build` to rebuild and recalibrate standing height. This needs Chrome for the calibration step. Edit [proportions.js](proportions.js) to adjust estimated heights. The reference photos and raw face landmarks are not required. The sources stay at full precision. `npm run build` runs [pack-friends.mjs](scripts/pack-friends.mjs), which compresses the copies in `dist/friends` with Meshopt and 16-bit positions, from 68 MB to 19 MB.
+The six rigged models in `public/friends/` use the existing Rocketbox skeleton and animation clips. [The generator](scripts/characters/sculpt.mjs) uses the local base model, procedural clothing and precomputed rig deformations. Run `npm run friends:build` to rebuild and recalibrate standing height. This needs Chrome for the calibration step. Run `npm run friends:lods` afterwards to refresh the lighter meshes in `public/friends/lod/`, which the game uses for shadows and for friends seen from a distance. Edit [proportions.js](proportions.js) to adjust estimated heights. The reference photos and raw face landmarks are not required. The sources stay at full precision. `npm run build` runs [pack-friends.mjs](scripts/pack-friends.mjs), which compresses the copies in `dist/friends` with Meshopt and 16-bit positions, from 68 MB to 19 MB.
 
 ## Verification
 
@@ -111,7 +116,7 @@ npm run portable
 npm run test:portable
 ```
 
-The test suite covers all map destinations, connected walking routes, both lifts, the spiral staircase, the exam patrol, punch interactions, audio output and muting, audience changes, touch controls and graphics modes. The portable test disables networking and checks rendered frames. Set `WIDTH`, `HEIGHT` and `QUALITY` for benchmarks. `BASE_URL` can point the smoke test and benchmark at an existing server. The movement and character tests use a local Vite module probe.
+The test suite covers all map destinations, connected walking routes, both lifts, the spiral staircase, the exam patrol, punch interactions, audio output and muting, audience changes, touch controls and graphics modes. `npm run test:life` checks reactions, the bird’s-eye view and the display at four screen sizes. The portable test disables networking and checks rendered frames. Set `WIDTH`, `HEIGHT` and `QUALITY` for benchmarks. `BASE_URL` can point the smoke test and benchmark at an existing server. The movement and character tests use a local Vite module probe.
 
 ## Deployment
 
@@ -123,7 +128,7 @@ This is an artistic reconstruction, with approximate footprints, heights, paths 
 
 - We used the [360° tour of NUTECH](https://razee4315.github.io/nutech-tour/) by the startup **Viylsa** to recreate the campus layout and architecture. The tour also supplied the outdoor window reflection.
 - [Google Maps satellite view](https://www.google.com/maps/@33.626035,73.01164,221m/data=!3m1!1e3) and [NUTECH orientation slides, page 73](https://nutech.edu.pk/wp-content/uploads/2023/10/NUTECH-Orientation-27-9-2023.pdf#page=73) informed the relative positions of buildings and walkways. The in-game map is drawn from local layout coordinates. The café, library floors, exam and auditorium reflect the supplied corrections and reference images.
-- [NUTECH Islamabad](https://nutech.edu.pk/) supplied the university seal. The [university prospectus](https://nutech.edu.pk/files/Prospectus.pdf#page=92) provided library references. The game contains no panoramic room viewer. Check permissions for institutional photography and marks before public redistribution.
+- [NUTECH Islamabad](https://nutech.edu.pk/) supplied the university seal, and its public campus photos and tour video guided the stairs, classrooms, student lounge, flower beds and paving. The [university prospectus](https://nutech.edu.pk/files/Prospectus.pdf#page=92) provided library references. The game contains no panoramic room viewer. Check permissions for institutional photography and marks before public redistribution.
 - [Avatar Studio by Rohit Biradar](https://github.com/memoriesrohit/avatar-studio) provided the Blender-converted Microsoft Rocketbox characters and motion capture. The models are trimmed for local gameplay. See public/art/credits.md for the MIT notice.
 - [Poly Haven](https://polyhaven.com/) CC0 assets include Asphalt 02 and 04, Brick Wall 003, Herringbone Pavement 03, Jacaranda Tree foliage and bark, Leafy Grass, Kloppenheim 06 Pure Sky, Fine Grained Wood, Marble 01 and Terrazzo Tiles.
 - See [recording credits](public/art/credits.md#sound-recordings) for audio sources and licenses.

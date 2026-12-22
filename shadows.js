@@ -30,8 +30,12 @@ export function characterShadows(renderer) {
   const offset = new T.Vector3(-53, 64, 47).setLength(27);
   function add(root) {
     const meshes = [];
-    root.traverse((source) => {
-      if (!source.isMesh || !source.visible) return;
+    const sources = root.userData.shadowMeshes || [];
+    if (!sources.length)
+      root.traverse((source) => {
+        if (source.isMesh && source.visible) sources.push(source);
+      });
+    for (const source of sources) {
       const copy = source.isSkinnedMesh
         ? new T.SkinnedMesh(source.geometry, material)
         : new T.Mesh(source.geometry, material);
@@ -40,7 +44,7 @@ export function characterShadows(renderer) {
       copy.frustumCulled = false;
       scene.add(copy);
       meshes.push({ source, copy });
-    });
+    }
     models.set(root, meshes);
   }
   function render(player, people, enabled) {

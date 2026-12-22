@@ -190,7 +190,7 @@ export function makePunch(player, people, sound, clear, direction, onHit) {
       if (person) {
         person.react(rotation.y, side, kind);
         sound.thump(kind, side);
-        onHit?.(person);
+        onHit?.(person, rotation.y, kind);
       }
     }
     if (elapsed >= duration) {

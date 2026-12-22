@@ -68,6 +68,7 @@ export function createFinish(renderer, camera) {
      // Soft shoulder for sunlit masonry and slightly cooler shadow tint.
      color=max(vec3(.0),(color-.13)*1.075+.13);
      color+=vec3(.002,.004,.008)*(1.-smoothstep(.02,.28,color.g));
+     color=mix(vec3(dot(color,vec3(.2126,.7152,.0722))),color,1.14);
      vec2 v=st-.5;
      color*=1.03-.41*dot(v,v);
      gl_FragColor=vec4(color,1.);
@@ -87,7 +88,7 @@ export function createFinish(renderer, camera) {
       size.x * size.y > 5200000
         ? 0
         : Math.min(
-            enabled && mode === 0 ? 2 : 4,
+            mode === 0 ? 2 : 4,
             renderer.capabilities.maxSamples,
           );
     uniforms.effects.value = enabled;

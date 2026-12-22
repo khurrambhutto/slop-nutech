@@ -77,7 +77,7 @@ export function makeGround(scene, load, receive) {
     } else if (type === 1) {
       mat.normalMap = load("asphalt_04-n.webp");
       mat.normalScale.set(0.4, 0.4);
-    } else mat.color.setRGB(0.68, 0.81, 0.48);
+    } else mat.color.setRGB(0.6, 0.86, 0.44);
     mat.customProgramCacheKey = () => "surface" + type;
     mat.onBeforeCompile = (s) => {
       s.uniforms.weather = { value: wear };

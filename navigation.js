@@ -17,7 +17,7 @@ function loadVisits() {
     return new Set();
   }
 }
-export function directory(atlas, teleport, redraw) {
+export function directory(atlas, teleport, redraw, discovered) {
   const buttons = [];
   const visited = loadVisits();
   let current = -1,
@@ -77,6 +77,7 @@ export function directory(atlas, teleport, redraw) {
     visited.add(names[index]);
     buttons[index].lastChild.hidden = false;
     report();
+    discovered(names[index], visited.size, names.length);
     try {
       localStorage.setItem(key, JSON.stringify([...visited]));
     } catch {}
@@ -104,5 +105,12 @@ export function directory(atlas, teleport, redraw) {
     const pin = target(e);
     if (pin >= 0) teleport(pin);
   };
-  return { track, reset: () => highlight(-1) };
+  return {
+    track,
+    reset: () => highlight(-1),
+    get visited() {
+      return visited.size;
+    },
+    total: names.length,
+  };
 }

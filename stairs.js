@@ -2,14 +2,17 @@ import { level, core, coreInner, flight } from "./floors";
 
 const ivory = "#f1ede2",
   coal = "#272d35",
-  stone = "#77716b",
+  granite = "#5d5f63",
+  stone = "#6d6e71",
+  skirting = "#3b3d42",
   teal = "#005551",
-  rail = "#a6784a",
+  rail = "#8a5a34",
+  steel = "#9aa0a5",
   half = level / 2,
   steps = 12;
 
 // Walls, landings and flights of the stair core that serves every level.
-export function stairCore({ B, hit, label, light, zone }) {
+export function stairCore({ B, C, hit, label, light, marble, panel, paint, zone }) {
   zone("core");
   const { west, east, front, back, wall, spine, door, doors, top } = core;
   const inner = coreInner;
@@ -26,15 +29,6 @@ export function stairCore({ B, hit, label, light, zone }) {
   B(west + wall / 2, height / 2, middle, wall, height, back - front, ivory);
   B(east - wall / 2, height / 2, middle, wall, height, back - front, ivory);
   B((west + east) / 2, height / 2, back - wall / 2, width, height, wall, ivory);
-  B(
-    spine,
-    height / 2,
-    (flight.start + flight.end) / 2,
-    0.1,
-    height,
-    run,
-    ivory,
-  );
   const doorTop = 2.4,
     face = front + wall / 2;
   for (let k = 0; k <= top; k++) {
@@ -114,6 +108,7 @@ export function stairCore({ B, hit, label, light, zone }) {
       "#fffaf0",
       Math.PI / 2,
     );
+    landingDetails(k, a);
     // Door landing, and the light under the landing above it.
     if (k)
       B(
@@ -173,15 +168,24 @@ export function stairCore({ B, hit, label, light, zone }) {
               ? flight.start + ((n + 0.5) * run) / steps
               : flight.end - ((n + 0.5) * run) / steps,
           y = start + ((n + 1) * half) / steps;
-        B(x, y - 0.105, d, lane, 0.21, run / steps + 0.01, stone);
+        B(x, y - 0.105, d, lane, 0.21, run / steps + 0.01, granite, marble);
+        // A stepped skirting follows the wall and closes the edge of the well.
+        const wallSide = j ? inner.west + 0.012 : inner.east - 0.012;
+        B(wallSide, y - 0.01, d, 0.024, 0.26, run / steps + 0.012, skirting);
+        const well = x + (j ? 1 : -1) * (lane / 2 + 0.012);
+        B(well, y - 0.13, d, 0.05, 0.36, run / steps + 0.012, stone);
+        for (const step of [-0.25, 0.25])
+          B(well, y + 0.44, d + (step * run) / steps, 0.018, 0.9, 0.018, steel);
+        // The first flight has a closed stringer down to the floor.
+        if (!k && !j) B(spine, y / 2, d, 0.09, y, run / steps + 0.004, ivory);
         B(
           x,
           y,
           d - (up * run) / steps / 2 + up * 0.02,
           lane,
           0.02,
-          0.04,
-          ivory,
+          0.045,
+          "#d9b65a",
         );
       }
       const mid = start + half / 2,
@@ -198,13 +202,20 @@ export function stairCore({ B, hit, label, light, zone }) {
         0,
         slope,
       );
+      // Brackets carry the timber rail off the wall.
+      const wallRail = x + (j ? -1 : 1) * (lane / 2 - 0.05);
+      for (const t of [0.12, 0.5, 0.88]) {
+        const d = flight.start + run * t,
+          y = start + half * (up > 0 ? t : 1 - t);
+        B(wallRail + (j ? -0.03 : 0.03), y + 0.9, d, 0.07, 0.02, 0.02, steel);
+      }
       for (const side of [-1, 1])
         B(
           x + side * (lane / 2 - 0.05),
           mid + 0.95,
           (flight.start + flight.end) / 2,
-          0.05,
-          0.05,
+          0.06,
+          0.055,
           length,
           rail,
           undefined,
@@ -212,6 +223,42 @@ export function stairCore({ B, hit, label, light, zone }) {
           slope,
         );
     });
+  }
+  function landingDetails(k, a) {
+    const back = inner.back - 0.02,
+      front = inner.front;
+    // Skirting around the door landing.
+    for (const x of [inner.west + 0.012, inner.east - 0.012])
+      B(x, a + 0.075, (front + flight.start) / 2, 0.024, 0.15, core.landing, skirting);
+    // Extinguisher and its sign, tucked behind the open door side.
+    const ex = inner.west + 0.11,
+      ed = front + 0.17;
+    C(ex, a + 0.62, ed, 0.13, 0.42, 0.13, "#c4201c");
+    C(ex, a + 0.86, ed, 0.06, 0.08, 0.06, coal);
+    B(ex + 0.05, a + 0.88, ed, 0.09, 0.02, 0.025, coal);
+    label(inner.west + 0.012, a + 1.2, ed + 0.02, 0.2, 0.13, "FIRE", "#c4201c", "#fff", Math.PI / 2);
+    // Which rooms are up and down from here.
+    const rooms = { 0: "ATRIUM · CAFÉ", 1: "GALLERY · CLASSROOM", 4: "EXAM LAB 401", 6: "LIBRARY", 7: "READING ROOM" };
+    const text = rooms[k] || "OFFICES";
+    label(inner.east - 0.012, a + 1.72, (front + flight.start) / 2, 1.02, 0.17, text, teal, "#fffaf0", -Math.PI / 2);
+    if (k < top)
+      label(inner.east - 0.012, a + 1.5, (front + flight.start) / 2, 1.02, 0.14, "KEEP LEFT  ·  UP  ↑", coal, "#ffe08a", -Math.PI / 2);
+    if (k === top) return;
+    // A tall window lights each half landing.
+    const y = a + half + 1.42,
+      x = (inner.west + inner.east) / 2;
+    B(x, y, back, 1.7, 1.56, 0.05, coal);
+    B(x, y, back - 0.018, 1.58, 1.44, 0.04, "#cfe6f2", light);
+    B(x, y - 0.45, back - 0.03, 1.58, 0.42, 0.03, "#9fb894", light);
+    for (const u of [-0.4, 0.4]) B(x + u, y, back - 0.045, 0.045, 1.44, 0.04, coal);
+    B(x, y + 0.36, back - 0.045, 1.58, 0.04, 0.04, coal);
+    B(x, y - 0.8, back - 0.07, 1.84, 0.05, 0.18, "#d8d2c4", marble);
+    B(x, a + half + 0.075, back, inner.east - inner.west, 0.15, 0.024, skirting);
+    for (const side of [inner.west + 0.012, inner.east - 0.012])
+      B(side, a + half + 0.075, (flight.end + inner.back) / 2, 0.024, 0.15, core.landing, skirting);
+    // Short return rail around the end of the well.
+    for (const [d, h] of [[flight.end + 0.03, a + half], [flight.start - 0.03, a + level]])
+      B(spine, h + 0.95, d, 0.24, 0.055, 0.06, rail);
   }
   // The space under the first flight is closed off on G.
   B(

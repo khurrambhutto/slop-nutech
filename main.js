@@ -26,12 +26,17 @@ import {
   destinations,
   location as roomAt,
 } from "./interior";
+import { wind } from "./wind";
 import * as T from "three";
 import { createCampus, paint, places, walls, trees } from "./campus";
 import { pedestrians } from "./player";
 import { slidePastPeople } from "./collision";
 import { createFriends, characterPicker } from "./friends";
 import { createAudio } from "./audio";
+import { makeHud, prompt, setting } from "./hud";
+import { makeReactions, speechBubbles } from "./reactions";
+import { birdsEye } from "./aerial";
+import { mapBearing } from "./layout";
 loadResources();
 const $ = (id) => document.getElementById(id);
 const canvas = $("world"),
@@ -43,6 +48,15 @@ const renderer = new T.WebGLRenderer({
   antialias: false,
   powerPreference: "high-performance",
 });
+// Draw near surfaces first so the depth test skips hidden facades, grass and
+// foliage behind them. The sky fills only what is left.
+renderer.setOpaqueSort(
+  (a, b) =>
+    a.groupOrder - b.groupOrder ||
+    a.renderOrder - b.renderOrder ||
+    a.z - b.z ||
+    a.id - b.id,
+);
 const drawScene = createFinish(renderer, camera);
 // Chromium can drop the WebGL context when the GPU runs out of memory or its
 // process restarts. Three.js restores its state; refresh the cached shadows
@@ -96,6 +110,7 @@ const sky = new T.Mesh(
   new T.SphereGeometry(300, 64, 32),
   new T.MeshBasicMaterial({ map: skyMap, side: T.BackSide, fog: false }),
 );
+sky.renderOrder = 10;
 sky.scale.x = -1;
 sky.rotation.y = -1.02;
 scene.add(sky);
@@ -122,8 +137,16 @@ const sound = createAudio();
 const spar = friendlySpar(clear, sound, (other) => {
   toast((other.root.name || "A student") + " tagged you back!");
 });
+const bubbles = speechBubbles($("speech"), camera);
+const reactions = makeReactions({ people: walkers.people, clear, terrain, bubbles });
+function struck(person, yaw, kind) {
+  reactions.hit(person, yaw, kind);
+  // Someone running away is done sparring.
+  if (person.fleeing) spar.cancel();
+  else spar.answer(person);
+}
 function playerPunch() {
-  return makePunch(player, walkers.people, sound, clear, strikeDirection, spar.answer);
+  return makePunch(player, walkers.people, sound, clear, strikeDirection, struck);
 }
 let punch = playerPunch();
 const blob = new T.Mesh(
@@ -153,6 +176,67 @@ let yaw = 0,
   cameraLength = 5;
 const clamp = T.MathUtils.clamp;
 const quality = graphics(renderer, camera, sun);
+const hud = makeHud({ places, north: mapBearing });
+const aerial = birdsEye({ camera, layer: $("landmarks"), travel: teleport });
+// Indoor rooms and hall programmes see this spot while the camera is up high.
+const outdoors = new T.Vector3(-60, 0, -35),
+  overhead = new T.Vector3();
+function fly() {
+  if (aerial.active) return land();
+  if (!lastFrame || dialog.open) return;
+  if (climb || interior.riding()) return toast("Wait until you’ve arrived");
+  if (group.place) return toast("Stand up to look around campus");
+  punch.cancel();
+  spar.cancel();
+  reset();
+  player.armView(false);
+  aerial.start(pos, yaw);
+  if (document.pointerLockElement) document.exitPointerLock();
+  player.root.visible = true;
+  document.body.classList.add("aerial");
+  $("overview").ariaPressed = true;
+  // One shadow map covers the whole campus from up here.
+  frameShadows(125, 1.9);
+  sun.target.position.set(-12, 0, -58);
+  sun.position.copy(sun.target.position).add(new T.Vector3(-53, 64, 47).multiplyScalar(1.9));
+  sound.whoosh();
+}
+function frameShadows(size, reach) {
+  Object.assign(sun.shadow.camera, {
+    left: -size, right: size, top: size, bottom: -size, far: 180 * reach,
+  });
+  sun.shadow.normalBias = size > 60 ? 0.12 : 0.036;
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.needsUpdate = true;
+}
+function land() {
+  if (!aerial.active) return;
+  aerial.stop();
+  reset();
+  document.body.classList.remove("aerial");
+  $("overview").ariaPressed = false;
+  scene.fog.density = 0.004;
+  frameShadows(46, 1);
+  // Moving the sun back to the origin makes the next step outside recentre it.
+  sun.position.set(0, 0, 0);
+  cameraLength = 5;
+  updateMapSoon();
+  sound.whoosh();
+}
+function soar(dt) {
+  const { x, z } = movementInput();
+  const speed = run || down("ShiftLeft", "ShiftRight") ? 2 : 1;
+  const len = Math.max(1, Math.hypot(x, z)) / speed;
+  aerial.update(dt, { x: x / len, z: z / len }, down("KeyJ") - down("KeyL"), pos);
+  player.animate(dt, 0, false);
+  scene.fog.density = T.MathUtils.damp(scene.fog.density, 0.0011, 3, dt);
+  if (Math.abs(camera.fov - 52) > 0.02) {
+    camera.fov = T.MathUtils.damp(camera.fov, 52, 4, dt);
+    camera.updateProjectionMatrix();
+  }
+  sky.position.copy(camera.position);
+  overhead.copy(aerial.focus).y += 5;
+}
 function toast(message) {
   $("toast").textContent = message;
   $("toast").style.opacity = 1;
@@ -179,12 +263,13 @@ function strikeDirection() {
   };
 }
 function strike() {
-  if (!lastFrame || dialog.open || inLift || climb || interior.riding() || group.place) return;
+  if (!lastFrame || dialog.open || aerial.active || inLift || climb || interior.riding() || group.place) return;
   punch.start();
 }
 $("punch").onpointerdown = strike;
 function nearbyStudent() {
   if (group.place) return group.speaker;
+  if (aerial.active) return null;
   if (inLift || climb || interior.riding() || punch.active) return null;
   return contact(walkers.people, pos, yaw, clear, {
     arc: first ? 1.25 : Math.PI,
@@ -201,6 +286,7 @@ function talk() {
 }
 $("talk").onclick = talk;
 function use() {
+  if (aerial.active) return;
   if (group.place) return outing(null, group.place, false);
   if (punch.active) return;
   const action = inAdmin(pos.x, pos.z)
@@ -245,6 +331,8 @@ function reset() {
 }
 let lastFrame = false;
 function teleport(i, keepChat = false) {
+  land();
+  bubbles.clear();
   group.travel();
   interior.cancel();
   punch.cancel();
@@ -299,7 +387,7 @@ teleport(3);
 function updateMapSoon() {
   if (lastFrame) update = -500;
 }
-const travel = directory(atlas, teleport, (i) => drawMap(true, i));
+const travel = directory(atlas, teleport, (i) => drawMap(true, i), hud.discover);
 function chooseFloor(to) {
   if (!interior.selectFloor(pos.x + 7, -pos.z - 128, floorY, to)) return;
   dialog.close();
@@ -355,7 +443,7 @@ function outing(friend, where, keepChat = true) {
     sound.action(where === "Café" ? "Enjoy your chai" : "Study notes");
   }
 }
-const chat = campusActions(friends, picker, back, group, outing, toast);
+const chat = campusActions(friends, picker, back, group, outing, toast, reactions.forgive);
 let sceneGuests = null;
 function startScene(script) {
   enterGame();
@@ -369,9 +457,10 @@ function startScene(script) {
 }
 for (const [i, script] of scenes.entries()) {
   const button = document.createElement("button");
-  button.innerHTML = `<b>0${i + 1}</b><span><small>${script.place} · 6 friends</small>
-    <strong>${script.title}</strong>${script.description}</span>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>`;
+  button.dataset.place = script.place;
+  button.dataset.scene = i + 1;
+  button.innerHTML = `<span><small>${script.place} · 6 friends</small>
+    <strong>${script.title}</strong>${script.description}</span>`;
   button.onclick = () => startScene(script);
   $("sceneList").append(button);
 }
@@ -441,7 +530,10 @@ function menu(mode = "menu", focus) {
     $("pausedTitle").hidden = home;
     $("play").hidden = !home;
     $("play").querySelector("span").textContent = started ? "Continue" : "Play";
-    for (const id of ["resume", "travel", "returnHome"]) $(id).hidden = home;
+    for (const id of ["resume", "travel", "fly", "returnHome", "status"])
+      $(id).hidden = home;
+    $("fly").disabled = !!climb || !!interior.riding() || !!group.place;
+    if (!home) showStatus();
     $("changeCharacter").disabled = !!climb || !!interior.riding();
     $("menuLocation").textContent = home
       ? "Islamabad, Pakistan"
@@ -467,6 +559,15 @@ function menu(mode = "menu", focus) {
     )
   )?.focus({ preventScroll: true });
 }
+function showStatus() {
+  hud.status({
+    statusPlace: $("location").querySelector("strong").textContent,
+    statusName: player.root.name,
+    statusVisits: travel.visited + " / " + travel.total,
+    statusCup: chat.wins.size + " / 6 stars",
+    statusFriends: group.members.length || "None",
+  });
+}
 function back() {
   if (sceneGuests) {
     chat.finishScene();
@@ -491,6 +592,11 @@ dialog.addEventListener("click", (e) => {
 $("character").onclick = $("changeCharacter").onclick = openPicker;
 $("map").onclick = $("travel").onclick = () => menu("atlas");
 $("pause").onclick = () => menu();
+$("overview").onclick = fly;
+$("fly").onclick = () => {
+  enterGame();
+  if (!aerial.active) fly();
+};
 $("options").onclick = () => menu("settings");
 $("instructions").onclick = () => menu("controls");
 $("returnHome").onclick = () => menu("home");
@@ -504,7 +610,9 @@ document.querySelector(".menuList").onpointermove = (e) => {
 canvas.tabIndex = -1;
 function cameraMode() {
   if (group.place) return toast("Stand up to switch cameras");
+  if (aerial.active) land();
   first = !first;
+  document.body.classList.toggle("first", first);
   player.root.visible = !first;
   player.armView(false);
   if (!dialog.open) toast(first ? "First person" : "Third person");
@@ -534,14 +642,14 @@ function saveSetting(key, value) {
 }
 function refreshSettings() {
   $("fullscreen").hidden = !document.fullscreenEnabled;
-  $("fullscreen").textContent =
-    "Fullscreen · " + (document.fullscreenElement ? "On" : "Off");
-  $("view").textContent =
-    "Camera · " + (first ? "First person" : "Third person");
-  $("hints").textContent =
-    "Control hints · " +
-    (document.body.classList.contains("noHints") ? "Off" : "On");
-  $("mute").textContent = "Sound · " + (sound.muted ? "Off" : "On");
+  setting($("fullscreen"), "Fullscreen", document.fullscreenElement ? "On" : "Off");
+  setting($("view"), "Camera", first ? "First person" : "Third person");
+  setting(
+    $("hints"),
+    "Control hints",
+    document.body.classList.contains("noHints") ? "Off" : "On",
+  );
+  setting($("mute"), "Sound", sound.muted ? "Off" : "On");
 }
 document.addEventListener("fullscreenchange", refreshSettings);
 $("fullscreen").onclick = toggleFullscreen;
@@ -570,7 +678,7 @@ for (const id of ["volume", "sensitivity"]) {
   apply();
 }
 function jump() {
-  if (climb || group.place) return;
+  if (climb || group.place || aerial.active) return;
   if (
     area &&
     (interior.riding() || (-pos.z - 128 > 9.4 && Math.abs(pos.x + 7) < 2.45))
@@ -583,7 +691,7 @@ function jump() {
 }
 // Browsers can consume Escape when releasing the captured mouse.
 document.addEventListener("pointerlockchange", () => {
-  if (!document.pointerLockElement && !dialog.open) menu();
+  if (!document.pointerLockElement && !dialog.open && !aerial.active) menu();
 });
 onkeydown = (e) => {
   if (e.code === "Escape") e.preventDefault();
@@ -641,6 +749,7 @@ onkeydown = (e) => {
     return;
   }
   if (e.code === "KeyC") return openPicker();
+  if (e.code === "KeyB" || (e.code === "Escape" && aerial.active)) return fly();
   if (["KeyP", "KeyM", "Escape"].includes(e.code))
     return menu(e.code === "KeyM" ? "atlas" : "menu");
   if (climb || interior.riding()) return;
@@ -654,7 +763,7 @@ onkeydown = (e) => {
   if (e.code === "KeyT") return talk();
   if (e.code === "KeyG") return showFollowers();
   if (e.code === "KeyX") strike();
-  if (e.code === "KeyQ") yaw += Math.PI;
+  if (e.code === "KeyQ" && !aerial.active) yaw += Math.PI;
   if (e.code === "KeyH") document.body.classList.toggle("cinematic");
   keys.add(e.code);
 };
@@ -673,10 +782,31 @@ canvas.onpointerdown = (e) => {
     strike();
     return;
   }
+  if (aerial.active) touches.set(e.pointerId, e);
   drag = e;
   canvas.setPointerCapture(e.pointerId);
 };
+// Two fingers on the bird's-eye view zoom it.
+const touches = new Map();
+function pinch(e) {
+  if (!touches.has(e.pointerId) || touches.size < 2) return false;
+  const gap = () => {
+    const [a, b] = touches.values();
+    return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+  };
+  const before = gap();
+  touches.set(e.pointerId, e);
+  aerial.scale(before / Math.max(1, gap()));
+  return true;
+}
+canvas.onwheel = (e) => {
+  if (!aerial.active) return;
+  e.preventDefault();
+  const pixels = e.deltaY * (e.deltaMode === 1 ? 20 : 1);
+  aerial.scale(Math.exp(clamp(pixels, -240, 240) * 0.0012));
+};
 canvas.onpointermove = (e) => {
+  if (aerial.active && pinch(e)) return;
   if (document.pointerLockElement !== canvas && drag?.pointerId !== e.pointerId)
     return;
   let dx = drag ? e.clientX - drag.clientX : e.movementX,
@@ -686,12 +816,19 @@ canvas.onpointermove = (e) => {
     dx = e.movementX;
     dy = e.movementY;
   }
+  if (aerial.active) {
+    if (touches.has(e.pointerId)) touches.set(e.pointerId, e);
+    return aerial.look(dx * sensitivity, dy * sensitivity);
+  }
   yaw -= dx * 0.0036 * sensitivity;
   pitch = clamp(pitch - dy * 0.003 * sensitivity, -1.12, first ? 1.18 : 0.37);
 };
-canvas.onpointerup = canvas.onpointercancel = () => (drag = null);
+canvas.onpointerup = canvas.onpointercancel = (e) => {
+  touches.delete(e.pointerId);
+  drag = null;
+};
 canvas.onclick = (e) => {
-  if (!group.place && e.pointerType === "mouse" && !document.pointerLockElement)
+  if (!group.place && !aerial.active && e.pointerType === "mouse" && !document.pointerLockElement)
     canvas.requestPointerLock?.()?.catch(() => toast("Drag to look around"));
 };
 $("jump").onpointerdown = jump;
@@ -1151,6 +1288,7 @@ function tick(now) {
   if (chatting) chat.update(dt);
   if (group.place) group.seated(player, camera, elapsed, dt, chatting ? chat.person : null);
   else if (chatting) group.conversation(player, chat.person, camera, now / 1000, dt);
+  else if (aerial.active) soar(dt);
   else {
     if (camera.zoom !== 1) {
       camera.zoom = 1;
@@ -1168,20 +1306,22 @@ function tick(now) {
       return;
     }
   } else if (camera.view?.enabled) camera.clearViewOffset();
+  const above = aerial.active;
   sound.update(dt, camera, {
     pos,
-    area,
+    area: above ? null : area,
     floor: floorY,
     firstPerson: first,
-    inLift,
+    inLift: inLift && !above,
     sprinting,
     interior: interior.sound(),
     people: walkers.people,
     surfaceAt: surface,
   });
   elapsed += dt;
-  const office = inAdmin(pos.x, pos.z);
-  const event = admin.update(dt, pos);
+  wind.value = elapsed;
+  const office = !above && inAdmin(pos.x, pos.z);
+  const event = admin.update(dt, above ? outdoors : pos);
   camera.updateMatrixWorld();
   frustum.setFromProjectionMatrix(
     projection.multiplyMatrices(
@@ -1191,21 +1331,21 @@ function tick(now) {
   );
   const throughEntrance = interior.update(
     dt,
-    pos,
+    above ? outdoors : pos,
     quality.mode,
-    floorY,
+    above ? 0 : floorY,
     camera,
     frustum,
   );
   exterior.visible = office
     ? pos.x < -18.5 || pos.x > 43.5
-    : !area || throughEntrance;
+    : above || !area || throughEntrance;
   group.follow(dt, pos, yaw, climb || interior.riding());
   walkers(
     elapsed,
     dt,
-    pos,
-    office ? -1 : area ? floorAt(floorY) : null,
+    above ? overhead : pos,
+    office ? -1 : area && !above ? floorAt(floorY) : null,
     frustum,
     exterior.visible,
     event,
@@ -1218,28 +1358,34 @@ function tick(now) {
   punch.update(dt, first);
   spar.update(dt, player);
   if (player.reacting) player.response(dt);
+  reactions.update(dt, pos, above || !!group.place || punch.active);
+  hud.compass(above ? aerial.yaw : yaw, above ? aerial.focus : pos, above || !area);
 
   if (now - update > 100) {
-    action = group.place ? { name: "Stand up" } : office
+    action = above ? null : group.place ? { name: "Stand up" } : office
       ? admin.interact(pos)
       : area && !climb
         ? interior.interact(pos.x + 7, -pos.z - 128, floorY)
         : null;
     $("interact").hidden = !action;
-    if (action) $("interact").textContent = "E · " + action.name;
+    if (action) prompt($("interact"), "E", action.name);
     const count = group.members.length;
     $("followers").hidden = !count || !!climb || !!interior.riding();
-    if (count) {
-      const label = "G · Followers (" + count + ")";
-      if ($("followers").textContent !== label) $("followers").textContent = label;
-    }
+    if (count) prompt($("followers"), "G", "Followers (" + count + ")");
     const other = nearbyStudent();
     $("talk").hidden = !other;
-    if (other) {
-      const label = "T · Interact with " + (other.root.name || "student");
-      const text = $("talk").querySelector("span");
-      if (text.textContent !== label) text.textContent = label;
-    }
+    if (other)
+      prompt($("talk"), "T", "Interact with " + (other.root.name || "student"));
+    hud.stars(chat.wins.size);
+    hud.hints(
+      above
+        ? "aerial"
+        : group.place
+          ? "seated"
+          : climb || interior.riding()
+            ? "ride"
+            : "walk",
+    );
 
     drawMap();
     update = now;
@@ -1250,7 +1396,11 @@ function tick(now) {
       String(minutes % 60).padStart(2, "0") +
       (minutes % 1440 >= 720 ? " PM" : " AM");
   }
-  shadows.render(player, walkers.people, !area && quality.mode !== 1);
+  player.view(camera.position.distanceTo(pos));
+  for (const friend of friends)
+    if (friend !== player && friend.root.visible)
+      friend.view(camera.position.distanceTo(friend.root.position));
+  shadows.render(player, walkers.people, (above || !area) && quality.mode !== 1);
   if (
     renderer.shadowMap.enabled &&
     (sun.shadow.map === null || sun.shadow.needsUpdate)

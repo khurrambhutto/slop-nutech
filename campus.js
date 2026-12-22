@@ -7,6 +7,8 @@ import { gateway } from "./gateway";
 import { gate, groundHeight, buildings as footprint } from "./layout";
 import { makeGround } from "./grounds";
 import { modelBatch } from "./models";
+import { surroundings } from "./surroundings";
+import { sway } from "./wind";
 export { places } from "./layout";
 
 export const walls = [],
@@ -566,6 +568,9 @@ export function createCampus(scene, receive) {
   academic(kit);
   courtyard(kit);
   landscape({ ...kit, lamp, rand, pick, iron: dark });
+  surroundings({ ...kit, scene, paint });
+  sway(sprig, 0.075);
+  sway(palmMat, 0.05);
   for (const { geo, mat, items } of batches.values()) {
     const mesh = new T.InstancedMesh(geo, mat, items.length);
     items.forEach(([matrix, color], i) => {

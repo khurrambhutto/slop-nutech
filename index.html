@@ -6,11 +6,90 @@
       name="viewport"
       content="width=device-width, initial-scale=1, user-scalable=no"
     />
-    <title>Slop NUTECH</title>
+    <title>NUTECH Virtual Tour: Walk the Islamabad Campus in 3D | Slop NUTECH</title>
+    <meta name="description" content="Free NUTECH virtual tour in your browser. Walk through the Islamabad campus in 3D: main gate, Academic Block, classrooms, library, café and auditorium." />
+    <!-- web only -->
+    <link rel="canonical" href="https://nutech-campus-roam.pages.dev/" />
+    <meta name="theme-color" content="#06171e" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Slop NUTECH" />
+    <meta property="og:title" content="NUTECH Virtual Tour: Walk the Islamabad Campus in 3D" />
+    <meta property="og:description" content="Free NUTECH virtual tour in your browser. Walk through the Islamabad campus in 3D: main gate, Academic Block, classrooms, library, café and auditorium." />
+    <meta property="og:url" content="https://nutech-campus-roam.pages.dev/" />
+    <meta property="og:image" content="https://nutech-campus-roam.pages.dev/tour/share.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="The NUTECH Academic Block in the 3D campus tour" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": "https://nutech-campus-roam.pages.dev/#website",
+      "url": "https://nutech-campus-roam.pages.dev/",
+      "name": "Slop NUTECH",
+      "alternateName": [
+        "NUTECH Virtual Tour",
+        "NUTECH Campus Tour"
+      ],
+      "inLanguage": "en"
+    },
+    {
+      "@type": [
+        "VideoGame",
+        "WebApplication"
+      ],
+      "@id": "https://nutech-campus-roam.pages.dev/#game",
+      "url": "https://nutech-campus-roam.pages.dev/",
+      "name": "Slop NUTECH",
+      "description": "Free NUTECH virtual tour in your browser. Walk through the Islamabad campus in 3D: main gate, Academic Block, classrooms, library, café and auditorium.",
+      "image": "https://nutech-campus-roam.pages.dev/tour/share.jpg",
+      "screenshot": [
+        "https://nutech-campus-roam.pages.dev/tour/academic-block.webp",
+        "https://nutech-campus-roam.pages.dev/tour/library.webp"
+      ],
+      "applicationCategory": "GameApplication",
+      "operatingSystem": "Any",
+      "browserRequirements": "Requires a browser with WebGL 2",
+      "gamePlatform": "Web browser",
+      "playMode": "SinglePlayer",
+      "isAccessibleForFree": true,
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "PKR"
+      },
+      "sameAs": "https://github.com/khurrambhutto/slop-nutech",
+      "contentLocation": {
+        "@type": "CollegeOrUniversity",
+        "name": "National University of Technology",
+        "alternateName": "NUTECH",
+        "url": "https://nutech.edu.pk/",
+        "address": {
+          "@type": "PostalAddress",
+          "addressLocality": "Islamabad",
+          "addressCountry": "PK"
+        }
+      }
+    }
+  ]
+}
+    </script>
+    <!-- /web only -->
     <link rel="icon" href="/seal.png" />
-    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/src/styles/style.css" />
   </head>
   <body class="front">
+    <noscript>
+      <h1>NUTECH virtual tour</h1>
+      <p>
+        Slop NUTECH is a free 3D walk around the National University of
+        Technology campus in Islamabad. It needs JavaScript and WebGL 2. The
+        campus tour guide has pictures of every main stop and works without them.
+      </p>
+    </noscript>
     <div id="scenery" aria-hidden="true"></div>
     <canvas id="world"></canvas>
     <div id="landmarks" hidden></div>
@@ -29,7 +108,7 @@
     </div>
     <canvas id="compass" aria-hidden="true"></canvas>
     <nav>
-      <div id="clock"><b>05:20 PM</b></div>
+      <div id="clock"><b>11:05 AM</b></div>
       <button id="overview" aria-label="Bird’s-eye view" title="Bird’s-eye view (B)" aria-pressed="false">
         <svg viewBox="0 0 24 24">
           <path d="m12 3 9 5-9 5-9-5zM3 12.5l9 5 9-5M3 17l9 5 9-5" />
@@ -116,6 +195,7 @@
         <footer>
           <span class="keyHints"><kbd>↑</kbd><kbd>↓</kbd> Navigate <kbd>Enter</kbd> Select</span>
           <span class="place"><svg viewBox="0 0 24 24"><path d="M12 22S4 14 4 9a8 8 0 1 1 16 0c0 5-8 13-8 13Z"/><circle cx="12" cy="9" r="2.5"/></svg><span id="menuLocation">Islamabad, Pakistan</span></span>
+          <a id="guideLink" href="./nutech-campus-tour/">Campus tour guide</a>
         </footer>
       </section>
       <section id="settings" hidden>
@@ -286,6 +366,6 @@
         </div>
       </section>
     </dialog>
-    <script type="module" src="/main.js"></script>
+    <script type="module" src="/src/main.js"></script>
   </body>
 </html>

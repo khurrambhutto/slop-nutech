@@ -1,10 +1,10 @@
 # Slop NUTECH
 
-Walk around a 3D interpretation of the National University of Technology in Islamabad. The game runs in a WebGL 2 browser with local Three.js assets. The editable asset pipeline uses C++17 and Blender 4.3.
+Slop NUTECH is a free NUTECH virtual tour. Walk around a 3D interpretation of the National University of Technology in Islamabad, outdoors and inside the main buildings. It is an unofficial student project. The game runs in a WebGL 2 browser with local Three.js assets. The editable asset pipeline uses C++17 and Blender 4.3.
 
 ![Slop NUTECH main menu overlooking the Academic Block](docs/slop-nutech.jpg)
 
-[Play on Cloudflare Pages](https://nutech-campus-roam.pages.dev/)
+[Play on Cloudflare Pages](https://nutech-campus-roam.pages.dev/) or read the [NUTECH campus tour guide](https://nutech-campus-roam.pages.dev/nutech-campus-tour/).
 
 ## Run locally
 
@@ -26,6 +26,8 @@ Choose **Play** to enter the campus directly, or **Characters** to pick a friend
 Open **Settings** from the main or pause menu to adjust sound, volume, camera, look sensitivity, control hints, fullscreen and graphics. Auto adjusts resolution in both directions as the load changes. Performance simplifies lighting, High uses the native screen resolution up to 4K, and Ultra supersamples lower resolution displays up to 3840 × 2160. The menu shows the actual rendering resolution. The game saves this preference in the browser.
 
 ## Playable characters
+
+![The six playable friends side by side](docs/friends.jpg)
 
 You start as Khurram. You can also play as Saqlain, Ali, Anas, Sami or Saqib. Drag the preview to rotate, switch between close-up and full body, or cycle through walking and running. Press **C** or use the pause menu to change characters at your current location. The other five appear on the main walkway, near the Academic Block, in Friendship Park or on the library floors.
 
@@ -90,6 +92,34 @@ Press **B**, or use the button beside the clock, to rise above the campus. Move 
 
 On touchscreens, move with the left stick and drag to look around. Tap the map, camera and action buttons. Audio starts on the first input. The speaker toggles sound. The strip at the top is a compass with the outdoor landmarks. Visits and sound preferences are stored locally.
 
+## Project structure
+
+```text
+index.html, lineup.html   The game and the character lineup page
+nutech-campus-tour/       The campus tour guide, a plain page for readers and search engines
+src/
+  main.js                 Starts the game and runs the frame loop
+  lineup.js               Character lineup page
+  engine/                 Loading, graphics quality, lighting, shadows, audio, collision
+  outdoors/               Campus layout, grounds, gate, block exteriors, Admin Block
+  indoors/                Floors, rooms, stairs, library, café, exam lab, auditorium
+  characters/             Players, friends, movement, poses, faces, heights
+  play/                   Punches, reactions, friend activities, scenes
+  ui/                     Heads-up display, map, directory, bird’s-eye view
+  styles/                 Stylesheets
+public/                   Models, textures, sound, guide pictures, robots.txt, sitemap.xml, llms.txt
+assets/                   Blender scene, source textures and the asset pipeline
+scripts/                  Character generator, model compression, offline build
+tests/                    Browser tests, walking routes and the benchmark
+docs/                     README images
+```
+
+To move a building or path, start with [layout.js](src/outdoors/layout.js). Rooms and lift stops are in [floors.js](src/indoors/floors.js). [Play Campus.cmd](Play%20Campus.cmd) installs the packages and starts the game with a double-click on Windows.
+
+## Search
+
+The game page and the tour guide carry titles, descriptions, share pictures and structured data. `npm run test:search` reads the production build the way a crawler does. If you add a page, list it in [sitemap.xml](public/sitemap.xml) and [vite.config.js](vite.config.js). If the site moves to another address, replace `nutech-campus-roam.pages.dev` in both pages, `sitemap.xml`, `robots.txt`, `llms.txt` and the search test. After a deploy, `npm run indexnow` tells Bing and other IndexNow search engines about the pages. Google needs the sitemap added once in Search Console.
+
 ## Assets and tools
 
 The game includes the generated `public/art/campus/models.glb`. The editable showroom is in [assets/Campus.blend](assets/Campus.blend). To rebuild, install a C++17 compiler and [uv](https://docs.astral.sh/uv/), then run `npm run assets` after installing npm packages. You can also set `BLENDER_PYTHON` to the path of a Python 3.11 interpreter with `bpy==4.3.0` and `numpy==1.26.4`.
@@ -100,7 +130,7 @@ The game includes the generated `public/art/campus/models.glb`. The editable sho
 4. [audience.mjs](assets/source/audience.mjs) creates smaller index buffers for distant audience members. They share the original character textures and vertex data.
 5. [materials.mjs](assets/source/materials.mjs) converts the [source textures](assets/materials) to WebP at their original dimensions. The brick normal map stays in JPEG format to preserve fine surface detail.
 
-The six rigged models in `public/friends/` use the existing Rocketbox skeleton and animation clips. [The generator](scripts/characters/sculpt.mjs) uses the local base model, procedural clothing and precomputed rig deformations. Run `npm run friends:build` to rebuild and recalibrate standing height. This needs Chrome for the calibration step. Run `npm run friends:lods` afterwards to refresh the lighter meshes in `public/friends/lod/`, which the game uses for shadows and for friends seen from a distance. Edit [proportions.js](proportions.js) to adjust estimated heights. The reference photos and raw face landmarks are not required. The sources stay at full precision. `npm run build` runs [pack-friends.mjs](scripts/pack-friends.mjs), which compresses the copies in `dist/friends` with Meshopt and 16-bit positions, from 68 MB to 19 MB.
+The six rigged models in `public/friends/` use the existing Rocketbox skeleton and animation clips. [The generator](scripts/characters/sculpt.mjs) uses the local base model, procedural clothing and precomputed rig deformations. [drape.mjs](scripts/characters/drape.mjs) holds the wardrobe. It draws the creases, seams, knit, quilting and denim wash for each outfit into one colour, normal and surface texture set, so the lighter meshes keep the same detail. To change a fabric or colour, edit its `wardrobe` table. Run `npm run friends:build` to rebuild and recalibrate standing height. This needs Chrome for the calibration step. Run `npm run friends:lods` afterwards to refresh the lighter meshes in `public/friends/lod/`, which the game uses for shadows and for friends seen from a distance. Edit [proportions.js](src/characters/proportions.js) to adjust estimated heights. The reference photos and raw face landmarks are not required. The sources stay at full precision. `npm run build` runs [pack-friends.mjs](scripts/pack-friends.mjs), which compresses the copies in `dist/friends` with Meshopt and 16-bit positions, from 67 MB to 19 MB.
 
 ## Verification
 
@@ -108,6 +138,7 @@ The tests use Chrome with Playwright. They start and stop a development server a
 
 ```sh
 npm run build
+npm run test:search
 npm run test:all
 npm run friends:test
 node tests/friends-check-dist.mjs

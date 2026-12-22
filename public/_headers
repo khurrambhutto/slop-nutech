@@ -11,3 +11,5 @@
   Cache-Control: public, max-age=14400, stale-while-revalidate=604800
 /seal.png
   Cache-Control: public, max-age=14400, stale-while-revalidate=604800
+/tour/*
+  Cache-Control: public, max-age=14400, stale-while-revalidate=604800

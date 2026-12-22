@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { Object3D, Vector3 } from "three";
-import { walkingRoute, slidePastPeople } from "../collision.js";
+import { walkingRoute, slidePastPeople } from "../src/engine/collision.js";
 
 const open = () => true;
 const flat = () => 0;

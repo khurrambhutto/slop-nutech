@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { browserTest, gamePage } from "./browser.mjs";
-import { adaptiveScale, pixelRatio } from "../graphics.js";
+import { adaptiveScale, pixelRatio } from "../src/engine/graphics.js";
 
 const resize = adaptiveScale();
 for (let i = 0; i < 400; i++) resize(0.05);

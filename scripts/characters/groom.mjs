@@ -204,6 +204,7 @@ export function groom({ i, random, tuft, tube, shade, hair }) {
   const noise = () => random() * 2 - 1;
   // Tapered wisps track a broader guide but break the top and side contours.
   function lock(path, r, d, loose = 2) {
+    loose = Math.min(loose, 1);
     const free = path.map(([x, y, z]) => [
       x + noise() * 2.7,
       y + noise() * 3.8,
@@ -212,7 +213,7 @@ export function groom({ i, random, tuft, tube, shade, hair }) {
     tuft(free, r, d, 0);
     for (let j = 0; j < loose; j++) {
       const offset = noise() * r,
-        lift = (0.36 + random()) * d;
+        lift = (0.2 + 0.5 * random()) * d;
       const pts = free.map(([x, y, z]) => [
         x + offset + noise() * 2,
         y + lift + noise() * 1.7,
@@ -221,7 +222,7 @@ export function groom({ i, random, tuft, tube, shade, hair }) {
       tube(
         pts,
         (t) => (0.21 + 0.11 * sin(j + 1)) * sin(t * PI) ** 0.52,
-        shade(hair, 1.35 + random() * 1.9),
+        shade(hair, 0.8 + random() * 0.55),
         12,
         3,
       );
@@ -282,7 +283,7 @@ export function groom({ i, random, tuft, tube, shade, hair }) {
       }
     }
     // Airy, messy lifting wisps along both parted curtain crests.
-    for (let j = 0; j < 28; j++) {
+    for (let j = 0; j < 3; j++) {
       const side = j % 3 === 0 ? 1 : -1;
       const x = 7 + side * (8 + random() * 18),
         y = 1838 + noise() * 12;
@@ -295,7 +296,7 @@ export function groom({ i, random, tuft, tube, shade, hair }) {
           [76 * side, 1778, 24],
         ],
         (t) => (0.36 + 0.15 * sin(j)) * sin(PI * t) ** 0.55,
-        shade(hair, 1.72 + random()),
+        shade(hair, 0.85 + 0.4 * random()),
         15,
         4,
       );
@@ -361,7 +362,7 @@ export function groom({ i, random, tuft, tube, shade, hair }) {
       );
     }
     // Fine upswept crest wisps for a natural organic quiff contour.
-    for (let j = 0; j < 14; j++) {
+    for (let j = 0; j < 7; j++) {
       const x = -28 + (j / 13) * 44 + noise() * 4;
       const peak = 1837 - abs(x + 6) * 0.5 + random() * 6;
       tube(
@@ -373,7 +374,7 @@ export function groom({ i, random, tuft, tube, shade, hair }) {
           [x + 10, 1814, 22],
         ],
         (t) => (0.34 + 0.12 * sin(j)) * sin(PI * t) ** 0.55,
-        shade(hair, 1.55 + random()),
+        shade(hair, 0.85 + 0.4 * random()),
         14,
         4,
       );

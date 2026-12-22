@@ -3,7 +3,7 @@ export default ({ mode }) => ({
   build: {
     rolldownOptions: {
       input:
-        mode === "portable" ? ["index.html"] : ["index.html", "lineup.html"],
+        mode === "portable" ? ["index.html"] : ["index.html", "lineup.html", "nutech-campus-tour/index.html"],
     },
   },
   plugins: [

@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://nutech-campus-roam.pages.dev/sitemap.xml

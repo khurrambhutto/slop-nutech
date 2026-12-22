@@ -15,7 +15,7 @@ await browserTest(async (browser, url) => {
   );
   await page.goto(url);
   await page.evaluate(async () => {
-    const { createAudio } = await import("/audio.js");
+    const { createAudio } = await import("/src/engine/audio.js");
     const connect = AudioNode.prototype.connect;
     AudioNode.prototype.connect = function (dest, ...args) {
       if (dest === this.context.destination) {

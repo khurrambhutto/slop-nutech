@@ -1,9 +1,10 @@
 import { finishGarment } from "./garments.mjs";
-import { fabric, pack } from "./weave.mjs";
+import { pack } from "./weave.mjs";
+import { tailorCloth, wardrobe } from "./drape.mjs";
 import { cuts, refitBindPose } from "./tailor.mjs";
 import { sculptHead } from "./portrait.mjs";
 import { NodeIO } from "@gltf-transform/core";
-import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
+import { ALL_EXTENSIONS, EXTTextureWebP } from "@gltf-transform/extensions";
 import { prune } from "@gltf-transform/functions";
 import * as T from "three";
 import { occlusion } from "./occlusion.mjs";
@@ -12,10 +13,10 @@ import fs from "node:fs";
 // in metres except the face, which uses a separate scale per axis.
 const names = ["Saqlain", "Khurram", "Ali", "Anas", "Sami", "Saqib"];
 const clothes = [
-  { width: 1.04, shoe: 8744281, sole: 11968127 },
-  { width: 0.99, shoe: 2368808, sole: 14075305 },
-  { width: 1.03, shoe: 4472898, sole: 2499366 },
-  { width: 1.015, shoe: 2368296, sole: 13681838 },
+  { width: 1.04, shoe: 0x84705c, sole: 0xcfc3ae },
+  { width: 0.99, shoe: 0x202023, sole: 0xd2c6b0 },
+  { width: 1.03, shoe: 0x222225, sole: 0x17171a },
+  { width: 1.015, shoe: 0x202023, sole: 0xc9c7c2 },
   { width: 1.07, shoe: 1512985, sole: 4801597 },
   { width: 0.94, shoe: 5460826, sole: 12498855 },
 ];
@@ -64,9 +65,21 @@ async function build(i) {
     bones = [],
     weights = [],
     triangles = [],
-    seams = [];
-  function grid(cols, rows, pigment, fn, flip = false, wrap = true) {
+    seams = [],
+    grids = [],
+    swatch = "outer";
+  // Bright zips, snaps and studs share one polished swatch.
+  const metal = new Set([
+    0x5c6678, 0x9496a3, 0xb8bcc7, 0x8a8d9a, 0x7c7a88, 0x707078, 0xa6aab5,
+  ]);
+  function grid(cols, rows, pigment, fn, flip = false, wrap = true, tag) {
     let first = positions.length / 3;
+    grids.push({
+      first,
+      cols,
+      rows,
+      tag: tag ? { ...tag, wrap } : metal.has(pigment) ? "metal" : swatch,
+    });
     for (let r = 0; r <= rows; r++) {
       if (wrap)
         seams.push([first + r * (cols + 1), first + r * (cols + 1) + cols]);
@@ -100,7 +113,7 @@ async function build(i) {
       }
     }
   }
-  function save(target, mat) {
+  async function save(target, mat, cloth) {
     const geo = new T.BufferGeometry();
     geo.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
     geo.setIndex(triangles);
@@ -116,6 +129,15 @@ async function build(i) {
     }
     const acc = (type, array) =>
       doc.createAccessor().setType(type).setArray(array).setBuffer(buffer);
+    const maps =
+      cloth &&
+      (await tailorCloth({
+        i,
+        grids,
+        positions,
+        normals: normal.array,
+        colors,
+      }));
     const p = doc
       .createPrimitive()
       .setMaterial(mat)
@@ -126,12 +148,25 @@ async function build(i) {
       .setAttribute("WEIGHTS_0", acc("VEC4", new Float32Array(weights)))
       .setIndices(acc("SCALAR", geo.index.array));
     target.setMesh(doc.createMesh(target.getName()).addPrimitive(p));
+    if (maps) {
+      p.setAttribute("TEXCOORD_0", acc("VEC2", maps.uv));
+      const texture = (name, data) =>
+        doc.createTexture(name).setMimeType("image/webp").setImage(data);
+      doc.createExtension(EXTTextureWebP).setRequired(true);
+      mat
+        .setBaseColorTexture(texture("Fabric colour", maps.colour))
+        .setNormalTexture(texture("Fabric creases", maps.normal))
+        .setMetallicRoughnessTexture(texture("Fabric surface", maps.surface))
+        .setRoughnessFactor(1)
+        .setMetallicFactor(1);
+    }
     positions = [];
     colors = [];
     weights = [];
     bones = [];
     triangles = [];
     seams = [];
+    grids = [];
   }
 
   const colorMap = new Map();
@@ -197,12 +232,13 @@ async function build(i) {
     ball,
     vertexCount: () => positions.length / 3,
   });
-  save(node("Body"), mat.clone());
+  // Hair catches a little more light than cloth.
+  await save(node("Body"), mat.clone().setRoughnessFactor(0.6));
   strandMap(node("Body").getMesh().listPrimitives()[0]);
   node("Body").getMesh().addPrimitive(base);
-  const coat = [0x9f9584, 0xf2e8d4, 0x1b2b46, 0x242229, 0x3e3d47, 0x454652][i];
-  const shirt = [0xc29751, 0xebdcca, 0xcab29b, 0xcab89e, 0x4b4c54, 0x20212a][i];
-  const pants = [0x1f2b44, 0xb59775, 0xccb6a1, 0x4d6f96, 0xbdb5a7, 0x283f62][i];
+  const coat = wardrobe[i].outer[1],
+    shirt = wardrobe[i].inner[1],
+    pants = wardrobe[i].pants[1];
   const trim = shade(coat, 0.62),
     seam = shade(coat, 1.2);
   const hem = [0.874, 0.855, 0.832, 0.868, 0.876, 0.632][i];
@@ -237,10 +273,10 @@ async function build(i) {
   // (chin 1.56m): [y, halfW, dFront, dBack, zCenter].
   const torsoRows = [
     [1.548, 0.072, 0.066, 0.068, -0.008],
-    [1.522, 0.118, 0.075, 0.078, -0.011],
-    [1.494, 0.164, 0.085, 0.091, -0.014],
-    [1.466, 0.19, 0.095, 0.102, -0.014],
-    [1.434, 0.193, 0.108, 0.111, -0.011],
+    [1.522, 0.112, 0.075, 0.078, -0.011],
+    [1.494, 0.153, 0.085, 0.091, -0.014],
+    [1.466, 0.179, 0.096, 0.102, -0.014],
+    [1.434, 0.187, 0.108, 0.111, -0.011],
     [1.375, 0.189, 0.12, 0.119, -0.004],
     [1.305, 0.183, 0.123, 0.119, 0.002],
     [1.215, 0.173, 0.118, 0.11, 0.008],
@@ -340,7 +376,7 @@ async function build(i) {
     // the upper shoulder yoke so shoulders stay tailored instead of bulbous.
     let pufferBump = 0;
     if (i === 2 && isOuter && y > 0.832 && y < 1.47) {
-      const pitch = 0.072;
+      const pitch = 0.0755;
       const ph = ((y - 0.832) / pitch) % 1;
       const pillow = pow(max(0, sin(ph * PI)), 0.65);
       const yokeFade = smooth((1.455 - y) / 0.065) * smooth((y - 0.832) / 0.02);
@@ -358,24 +394,22 @@ async function build(i) {
     // Oatmeal fine horizontal knit ridges for Anas (i === 3), with subtle ribbed bottom hem.
     const sweaterRib =
       i === 3 && !isOuter && y < 1.48
-        ? 0.0009 * cos(110 * y) +
-          0.0008 * cos(44 * a) * smooth((0.905 - y) / 0.022)
+        ? -0.003 * smooth((0.905 - y) / 0.022)
         : 0;
     // Straight-cut tailored drape on Ali's kameez & Saqib's wool overcoat below hips
     // with just enough natural ease over thighs for Walk/Run/Seated clearance (no bell-skirt flare!).
     const skirtFlare =
       isSkirt && y < 0.92
-        ? (i === 2 ? 0.007 + 0.005 * max(0, c) : 0.008) *
-          smooth((0.92 - y) / 0.34)
+        ? (i === 2 ? 0.011 : 0.008) * smooth((0.92 - y) / 0.34)
         : 0;
 
     const pinch =
       bell((y - 0.99) / 0.095) + 0.68 * bell((y - 1.27) / 0.086) * abs(s);
     const tension =
-      0.0045 *
+      0.0016 *
         pinch *
         (sin(66 * y + 3 * a + sin(5 * a)) + 0.47 * cos(103 * y - 5 * a)) +
-      0.0023 * sin(15 * a + sin(y * 12)) * smooth((1.48 - y) / 0.24);
+      0.0008 * sin(15 * a + sin(y * 12)) * smooth((1.48 - y) / 0.24);
     const rExtra =
       tension +
       layer +
@@ -383,6 +417,8 @@ async function build(i) {
       ribCinch +
       sweaterRib +
       skirtFlare +
+      // Untucked hems hang clear of the hips.
+      (!isOuter && !isSkirt ? 0.009 * smooth((0.96 - y) / 0.07) : 0) +
       drape +
       (opts.extra ? opts.extra(a, y) : 0);
 
@@ -422,6 +458,18 @@ async function build(i) {
     );
   };
 
+  // Panel record for the crease atlas: size in metres and its own coordinates.
+  const clothPanel = (opts, W, H, at, share = 1) => ({
+    part: opts.outer ? "outer" : "inner",
+    dye: opts.outer ? "outer" : "inner",
+    kind: wardrobe[i][opts.outer ? "outer" : "inner"][0],
+    hem: opts.outer ? hem : underHem,
+    // The printed hoodie needs sharper lettering than plain cloth.
+    share: share * (opts.outer ? (i === 1 ? 1.45 : 1) : 0.8),
+    W,
+    H,
+    at,
+  });
   // Build a tailored garment shell with sloped anatomical neckline, smooth bevelled
   // front edges, inner facing, curved shirttail hem, and clean turned hem.
   function shell(y0, y1, colorFn, layer = 0, opening = 0, opts = {}) {
@@ -476,7 +524,18 @@ async function build(i) {
             0.09 * smooth((v - 0.93) / 0.07);
           return [...p, shade(colOf(a, y, v, u), edgeShadow)];
         };
-        grid(pCols, pRows, 0xffffff, (a, v, u) => pt(u, v), false, false);
+        grid(
+          pCols,
+          pRows,
+          0xffffff,
+          (a, v, u) => pt(u, v),
+          false,
+          false,
+          clothPanel(opts, 0.5, sideSlitY - y1, (u, v) => ({
+            a: mix(a0, a1, u),
+            y: mix(sideSlitY, y1, v),
+          })),
+        );
         grid(
           pCols,
           pRows,
@@ -549,7 +608,19 @@ async function build(i) {
           const hemShade = 1 - 0.1 * smooth((v - 0.93) / 0.07);
           return [...p, shade(colOf(a, y, v, u), hemShade)];
         };
-        grid(pCols, pRows, 0xffffff, (a, v, u) => pt(u, v), false, false);
+        grid(
+          pCols,
+          pRows,
+          0xffffff,
+          (a, v, u) => pt(u, v),
+          false,
+          false,
+          clothPanel(opts, 0.5, backVentY - y1, (u, v) => {
+            const y = mix(backVentY, y1, v),
+              g = typeof opening === "function" ? opening(y) : opening;
+            return { a: s === 1 ? mix(g, PI, u) : mix(PI, 2 * PI - g, u), y };
+          }),
+        );
         grid(
           pCols,
           pRows,
@@ -604,7 +675,22 @@ async function build(i) {
     };
 
     // Main outer surface
-    grid(uCols, vRows, 0xffffff, (a, v, u) => point(u, v), false, !opening);
+    grid(
+      uCols,
+      vRows,
+      0xffffff,
+      (a, v, u) => point(u, v),
+      false,
+      !opening,
+      clothPanel(opts, 1.1, y0 - y1, (u, v) => {
+        const base = opening ? mix(0.2, 2 * PI - 0.2, u) : u * 2 * PI;
+        const y = mix(topAt(base), botAt(base), v),
+          g = typeof opening === "function" ? opening(y) : opening;
+        const a = opening ? mix(g, 2 * PI - g, u) : u * 2 * PI;
+        // Closed garments start at the front, so report the short way round.
+        return { a: !opening && a > PI ? a - 2 * PI : a, y };
+      }),
+    );
 
     // Neckline inner cuff/collar turn-in (prevents seeing hollow neck gap!)
     if (opts.capTop !== false) {
@@ -890,6 +976,92 @@ async function build(i) {
     }
   }
 
+  // A shirt collar: a stand around the neck and two pointed leaves that open
+  // from the top button and lie on the chest.
+  function shirtCollar(tint) {
+    const point = (side, u, v, lift = 0) => {
+      // u runs from the front opening to the centre back, v over the fold.
+      const a = 0.1 + (PI - 0.1) * u;
+      const front = smooth((0.3 - u) / 0.3);
+      const base = neckTop(a, 0.004) - 0.006;
+      const crest = base + mix(0.027, 0.02, front);
+      if (v < 0.35) {
+        const t = v / 0.35;
+        const r = 0.0775 + 0.002 * t + lift;
+        const p = outfit(side * a, base, 0.002 + lift, { outer: false });
+        const rim = [side * sin(a) * r, 0, -0.006 + cos(a) * (r + 0.004)];
+        const k = smooth(t * 1.4);
+        return [
+          mix(p[0], rim[0], k),
+          mix(base - 0.004, crest, t),
+          mix(p[2], rim[2], k),
+          blendW(p[3], { Neck: 1 }, 0.4),
+        ];
+      }
+      const t = (v - 0.35) / 0.65;
+      const drop = mix(0.04, 0.074, front) * t;
+      const spread = a + 0.42 * front * t ** 0.8;
+      const y = crest - drop + 0.004 * sin(t * PI);
+      const p = outfit(side * spread, y, 0.0075 + 0.005 * sin(t * PI) + lift, {
+        outer: false,
+      });
+      const r = 0.0815 + lift;
+      const rim = [side * sin(a) * r, 0, -0.006 + cos(a) * (r + 0.004)];
+      const k = smooth(t / 0.4);
+      return [
+        mix(rim[0], p[0], k),
+        y,
+        mix(rim[2], p[2], k),
+        blendW(p[3], { Neck: 1 }, 0.4 * (1 - k)),
+      ];
+    };
+    for (const side of [-1, 1]) {
+      const paint = (u, v) =>
+        shade(
+          shirt,
+          tint * (v < 0.35 ? 0.8 : 1 - 0.14 * smooth((v - 0.95) / 0.05)),
+        );
+      grid(
+        34,
+        18,
+        0xffffff,
+        (_, v, u) => [...point(side, u, v), paint(u, v)],
+        side < 0,
+        false,
+      );
+      grid(
+        34,
+        18,
+        0xffffff,
+        (_, v, u) => [...point(side, u, v, -0.0022), shade(shirt, tint * 0.7)],
+        side > 0,
+        false,
+      );
+      grid(
+        34,
+        1,
+        0xffffff,
+        (_, v, u) => [
+          ...point(side, u, 1, -0.0022 * v),
+          shade(shirt, tint * 0.82),
+        ],
+        side < 0,
+        false,
+      );
+      grid(
+        1,
+        18,
+        0xffffff,
+        (_, v, u) => [
+          ...point(side, 0, v, -0.0022 * u),
+          shade(shirt, tint * 0.82),
+        ],
+        side > 0,
+        false,
+      );
+    }
+  }
+
   // Real 3D draped hood resting naturally down along the upper back (clean front throat!).
   function buildDrapedHood(col, liningCol, spec) {
     const {
@@ -987,6 +1159,7 @@ async function build(i) {
   // =========================================================================
   // 1. INNER SHIRTS / SWEATER / KURTA
   // =========================================================================
+  swatch = "inner";
   const shirtColorFn = (a, y) => {
     let f = 1 + weave(a, y, 0.02, 20, 60);
     if (i === 3) {
@@ -1040,23 +1213,10 @@ async function build(i) {
     sweep(neckCol, pts, i === 3 ? 0.005 : 0.006, spineAt, 48, 8);
   }
   if (i === 2) {
-    // Ali: crisp mandarin / band kurta collar with front V-notch + front button placket
-    buildWrapCollar(shade(shirt, 0.96), {
-      baseLayer: -0.001,
-      standH: 0.026,
-      fallW: 0.004,
-      frontA: 0.14,
-      frontDrop: 0,
-      thickness: 0.004,
-      tipPoint: 0,
-      rollAmt: 0.002,
-      frontLift: 0.002,
-      outerTint: 1.0,
-      innerTint: 0.76,
-      isInnerShirt: true,
-    });
+    // Ali: soft pointed kurta collar over a button placket
+    shirtCollar(1);
     panel3D(
-      shade(shirt, 0.93),
+      shade(shirt, 1.0),
       [
         [-0.082, 1.465],
         [0.082, 1.465],
@@ -1079,23 +1239,10 @@ async function build(i) {
     }
   }
   if (i === 4 || i === 5) {
-    // Sami & Saqib: tailored dark button-down shirt collar, placket & buttons
-    buildWrapCollar(shade(shirt, 1.08), {
-      baseLayer: 0.001,
-      standH: 0.027,
-      fallW: 0.032,
-      frontA: 0.16,
-      frontDrop: 0.01,
-      thickness: 0.0035,
-      tipPoint: 0.014,
-      rollAmt: 0.004,
-      frontLift: 0.003,
-      outerTint: 1.04,
-      innerTint: 0.72,
-      isInnerShirt: true,
-    });
+    // Sami & Saqib: dark button-down shirt collar, placket & buttons
+    shirtCollar(1.06);
     panel3D(
-      shade(shirt, 0.88),
+      shade(shirt, 1.04),
       [
         [-0.068, 1.462],
         [0.068, 1.462],
@@ -1122,6 +1269,7 @@ async function build(i) {
   // =========================================================================
   // 2. OUTER GARMENT (JACKET / HOODIE / PUFFER / LEATHER / BOMBER / OVERCOAT)
   // =========================================================================
+  swatch = "outer";
   const outerLayer = [0.013, 0.016, 0.015, 0.012, 0.014, 0.015][i];
   const outerColorFn = (a, y) => {
     let f = 1 + weave(a, y, i === 5 ? 0.03 : 0.02, 22, 65);
@@ -1373,7 +1521,7 @@ async function build(i) {
       puff: 0.024,
       layer: outerLayer + 0.004,
     });
-    for (let y = 0.914; y < 1.44; y += 0.082) {
+    for (let y = 0.9075; y < 1.44; y += 0.0755) {
       ring(
         y,
         outerLayer - 0.001,
@@ -1682,15 +1830,15 @@ async function build(i) {
   // Arm centerline follows Arjun's exact Shoulder -> Arm -> ForeArm -> Hand trajectory,
   // ending cleanly around Skin_original's wrist (0.588, 1.043, 0.085 -> 0.608, 1.036, 0.091).
   const armPathPts = [
-    new T.Vector3(0.119, 1.429, -0.022), // nestled cleanly inside shoulder
-    new T.Vector3(0.167, 1.424, -0.024), // armscye seam center (flush with trapezius!)
-    new T.Vector3(0.216, 1.398, -0.024), // smooth deltoid curve
-    new T.Vector3(0.304, 1.324, -0.023), // mid bicep
+    new T.Vector3(0.114, 1.428, -0.02), // nestled cleanly inside shoulder
+    new T.Vector3(0.162, 1.418, -0.021), // armscye seam center (flush with trapezius!)
+    new T.Vector3(0.211, 1.388, -0.022), // smooth deltoid curve
+    new T.Vector3(0.301, 1.316, -0.023), // mid bicep
     new T.Vector3(0.416, 1.23, -0.017), // elbow (LeftForeArm)
     new T.Vector3(0.495, 1.146, 0.023), // mid forearm
     new T.Vector3(0.562, 1.072, 0.068), // lower forearm
     new T.Vector3(0.588, 1.044, 0.084), // wrist (aligned with Skin_original wrist)
-    new T.Vector3(0.606, 1.035, 0.092), // outer cuff edge covering wrist cleanly
+    new T.Vector3(0.603, 1.028, 0.0932), // outer cuff edge covering wrist cleanly
   ];
   const armCurve = new T.CatmullRomCurve3(armPathPts);
   const armSamples = 64;
@@ -1723,11 +1871,11 @@ async function build(i) {
   }
 
   // Sleeve anatomical radius profile: [v, rUp, rFB] (generous wrist clearance so skin never clips cuff!)
-  const sleeveEase = [1.01, 1.06, 1.14, 0.98, 1.04, 0.96][i] * cut.sleeve;
+  const sleeveEase = [1.1, 1.12, 1.17, 1.06, 1.12, 0.98][i] * cut.sleeve;
   const sleeveProfile = [
     [1.0, 0.046, 0.046], // v=0 (inside shoulder)
-    [0.92, 0.059, 0.058], // v=0.08 (armhole seam — silky smooth into trapezius!)
-    [0.84, 0.058, 0.058], // v=0.16 (deltoid cap)
+    [0.92, 0.057, 0.055], // v=0.08 (armhole seam — silky smooth into trapezius!)
+    [0.84, 0.056, 0.055], // v=0.16 (deltoid cap)
     [0.7, 0.055, 0.055], // v=0.30 (bicep)
     [0.52, 0.051, 0.051], // v=0.48 (elbow)
     [0.32, 0.049, 0.048], // v=0.68 (forearm)
@@ -1762,6 +1910,11 @@ async function build(i) {
       rU *= sleeveEase;
       rF *= sleeveEase;
 
+      // Cuffs keep clear of the wrist on the slimmer builds.
+      const wrist = 0.0435 * smooth((vf - 0.8) / 0.12);
+      rU = max(rU, wrist);
+      rF = max(rF, wrist);
+
       const elbowMask = bell((vf - 0.49) / 0.11);
       const innerElbow = max(0, cos(a));
       const fold =
@@ -1769,17 +1922,18 @@ async function build(i) {
           sin(62 * vf + 2 * a + 0.8 * cos(a * 3)) *
           (0.35 + 0.65 * elbowMask) +
           0.0036 * sin(38 * vf) * elbowMask * innerElbow) *
+        0.25 *
         smooth(vf / 0.15) *
         smooth((1 - vf) / 0.1);
 
       let extraR = 0;
       let colMul = 1 + weave(a, vf * 0.6, 0.022, 16, 50);
       if (i === 2) {
-        const bph = ((vf - 0.06) / 0.125) % 1;
+        const bph = (vf * 8.2) % 1;
         const bMask = smooth((vf - 0.06) / 0.05) * smooth((0.95 - vf) / 0.04);
         const pil = pow(max(0, sin(max(0, bph) * PI)), 0.55);
         const grv = bell(min(abs(bph), abs(1 - bph)) / 0.09);
-        extraR += (0.011 * pil - 0.002) * bMask;
+        extraR += (0.0095 * pil - 0.002) * bMask;
         colMul *= 0.92 + 0.12 * pil - 0.24 * grv * bMask;
       }
       if (i === 1 || i === 4) {
@@ -1808,12 +1962,12 @@ async function build(i) {
       // Gentle upper deltoid taper so armscye flows smoothly into torso trapezius
       const upDir = sin(a);
       const topTaper =
-        vf < 0.18 && upDir > 0 ? 1 - 0.052 * upDir * (1 - vf / 0.18) : 1;
+        upDir > 0 ? 1 - 0.1 * upDir * smooth((0.36 - vf) / 0.3) : 1;
       const radU = max(
         0.022,
-        (rU * topTaper + extraR + fold) * (1 - 0.38 * cuffTurn),
+        (rU * topTaper + extraR + fold) * (1 - 0.16 * cuffTurn),
       );
-      const radF = max(0.022, (rF + extraR + fold) * (1 - 0.38 * cuffTurn));
+      const radF = max(0.022, (rF + extraR + fold) * (1 - 0.16 * cuffTurn));
 
       const p = center
         .clone()
@@ -1846,7 +2000,16 @@ async function build(i) {
       return [s * p.x, p.y, p.z, b, shade(coat, cuffTurn > 0 ? 0.52 : colMul)];
     }
 
-    grid(34, 58, 0xffffff, (a, v) => sleevePt(a, v, 0), s < 0, true);
+    swatch = "outer";
+    grid(34, 72, 0xffffff, (a, v) => sleevePt(a, v, 0), s < 0, true, {
+      part: "sleeve",
+      dye: "outer",
+      kind: wardrobe[i].outer[0],
+      side: s,
+      shape: i === 2 ? 0.8 : 1,
+      W: 0.34,
+      H: 0.66,
+    });
     grid(34, 3, 0xffffff, (a, v) => sleevePt(a, 1 - 0.01 * v, v), s < 0, true);
 
     if (i === 0 || i === 3 || i === 5) {
@@ -1885,7 +2048,15 @@ async function build(i) {
     // =========================================================================
     // 5. TAILORED TROUSER LEGS (SEAMLESS HIP BLEND + ANATOMICAL THIGH/KNEE/CALF)
     // =========================================================================
-    const legFit = cut.leg;
+    // Fullness at the thigh, knee and hem relative to the leg underneath.
+    const legCuts = [
+      [1.0, 1.02, 0.98], // slim straight denim
+      [1.04, 1.13, 1.12], // straight chinos
+      [0.92, 1.2, 0.98], // shalwar
+      [1.08, 1.24, 1.3], // loose washed jeans
+      [1.06, 1.17, 1.12], // relaxed trousers
+      [0.96, 0.98, 0.95], // slim jeans
+    ];
     const legRows = [
       [0.905, 0.082, 0.004, 0.086, 0.101], // blends seamlessly inside pelvis hip!
       [0.82, 0.088, 0.002, 0.085, 0.099], // upper thigh
@@ -1903,15 +2074,13 @@ async function build(i) {
     function legPt(a, v, turnIn = 0) {
       const y = mix(0.905, 0.076, v);
       let [xc, zc, rx, rz] = at(legRows, y);
-      let k = legFit;
-      if (i === 2) {
-        // Ali's shalwar: tucked cleanly under upper kurta thighs (zero seated poke-through!),
-        // relaxed fuller drape at knee/mid-leg tapering neatly to ankle.
-        k =
-          y > 0.62
-            ? mix(1.02, 0.9, smooth((y - 0.62) / 0.22))
-            : mix(1.12, 0.96, smooth((0.36 - y) / 0.24));
-      }
+      const [thigh, knee, cuff] = legCuts[i];
+      let k =
+        y > 0.5
+          ? mix(knee, thigh, smooth((y - 0.5) / 0.26))
+          : mix(cuff, knee, smooth((y - 0.12) / 0.36));
+      // The shalwar gathers into a narrow band at the ankle.
+      if (i === 2) k += 0.2 * bell((y - 0.24) / 0.11);
       // Smooth top taper inside trouser pelvis so upper leg tube never pokes through seat or untucked shirt hem
       const topTuck = smooth((y - 0.78) / 0.11);
       k *= mix(1, 0.86, topTuck);
@@ -1922,6 +2091,7 @@ async function build(i) {
       const ankleBreak = bell((y - 0.13) / 0.045) * (0.4 + 0.6 * max(0, ca));
       const fold =
         (0.003 * sin(64 * y + 3 * a) + 0.002 * cos(92 * y - 2 * a)) *
+          0.2 *
           (0.38 +
             1.19 * kneeBack +
             1.41 * ankleBreak +
@@ -1962,12 +2132,22 @@ async function build(i) {
       return [s * lx, ly, lz, b, shade(pants, turnIn > 0 ? 0.48 : colF)];
     }
 
-    grid(34, 52, 0xffffff, (a, v) => legPt(a, v, 0), false, true);
-    grid(34, 3, 0xffffff, (a, v) => legPt(a, 1, v), true, true);
+    swatch = "pants";
+    grid(38, 78, 0xffffff, (a, v) => legPt(a, v, 0), s < 0, true, {
+      part: "leg",
+      dye: "pants",
+      kind: wardrobe[i].pants[0],
+      side: s,
+      shape: 1,
+      W: 0.46,
+      H: 0.83,
+    });
+    grid(34, 3, 0xffffff, (a, v) => legPt(a, 1, v), s > 0, true);
 
     // =========================================================================
     // 6. SCULPTED REALISTIC FOOTWEAR (CRISP LACES, EYESTAYS, MIDSOLE + TOE FLEX)
     // =========================================================================
+    swatch = "shoe";
     const shoeCol = fit.shoe,
       soleCol = fit.sole;
     const isBootDerby = i === 0; // Saqlain: tan lace-up derbies/casual boots
@@ -2085,6 +2265,7 @@ async function build(i) {
       true,
     );
 
+    swatch = "rubber";
     // Sculpted outsole + midsole + welt/foxing stripe + athletic heel wedge on trainers
     grid(
       40,
@@ -2134,8 +2315,9 @@ async function build(i) {
       true,
     );
 
+    swatch = "shoe";
     // Raised sculpted tongue, eyestay strips, and CLEARLY VISIBLE crisscrossed flat laces!
-    if (!isDressLoafer) {
+    if (!isDressLoafer && i !== 3) {
       // Exact instep ridge height along center of upper vamp so tongue & laces sit cleanly ON TOP!
       const vampY = (z) => {
         const t = clamp((z - 0.04) / 0.1);
@@ -2188,7 +2370,26 @@ async function build(i) {
           sweep(laceCol, pts, 0.0027, side + "Foot", 10, 6);
         }
       }
-    } else {
+    } else if (isDressLoafer) {
+      swatch = "metal";
+      // The metal bit across the vamp.
+      for (const z of [0.079, 0.089])
+        sweep(
+          0xb9b2a0,
+          [-0.021, -0.012, 0, 0.012, 0.021].map((x) =>
+            footPt(
+              x,
+              0.0815 - 11 * x * x - 0.35 * (z - 0.079),
+              z,
+              soleCol,
+            ).slice(0, 3),
+          ),
+          0.0019,
+          side + "Foot",
+          10,
+          6,
+        );
+      swatch = "shoe";
       // Ali: sleek stitched moc-toe apron curve on dark leather casual shoes
       const apronPts = Array.from({ length: 17 }, (_, k) => {
         const t = (k / 16 - 0.5) * PI;
@@ -2207,6 +2408,7 @@ async function build(i) {
   // 7. CONTINUOUS TROUSER PELVIS / WAISTBAND / BELT / BACK POCKETS / CROTCH
   // =========================================================================
   {
+    swatch = "pants";
     const pelvRows = [
       [1.032, 0.159, 0.109, 0.098, 0.015], // waistband top
       [0.985, 0.163, 0.111, 0.102, 0.013], // upper hip
@@ -2303,7 +2505,24 @@ async function build(i) {
       false,
     );
   }
-  save(node("Outfit_original"), mat);
+  await save(node("Outfit_original"), mat, true);
+  // Slim the hidden end of each wrist so it never shows through the cuff.
+  {
+    const p = node("Skin_original").getMesh().listPrimitives()[0],
+      pos = p.getAttribute("POSITION");
+    const from = new T.Vector3(0.562, 1.072, 0.068),
+      axis = new T.Vector3(0.041, -0.044, 0.0252).normalize();
+    for (let k = 0; k < pos.getCount(); k++) {
+      const v = new T.Vector3(...pos.getElement(k, [])),
+        side = Math.sign(v.x);
+      v.x *= side;
+      const t = v.clone().sub(from).dot(axis);
+      const centre = from.clone().addScaledVector(axis, t);
+      v.lerp(centre, 0.3 * (1 - smooth((t - 0.058) / 0.022)));
+      v.x *= side;
+      pos.setElement(k, v.toArray());
+    }
+  }
   refitBindPose(node, cut);
   if (!process.env.QUICK)
     occlusion(
@@ -2311,12 +2530,6 @@ async function build(i) {
         (n) => node(n).getMesh().listPrimitives()[0],
       ),
     );
-  await fabric(
-    doc,
-    buffer,
-    node("Outfit_original").getMesh().listPrimitives()[0],
-    i,
-  );
   const hand = node("Skin_original").getMesh().listPrimitives()[0];
   const handColor = new T.Color(Skin);
   // Subtle wrist-cuff ambient shading & sculpted dorsal/palm depth on hands.

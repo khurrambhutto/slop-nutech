@@ -34,7 +34,7 @@ const nose = [
 const mouth = [
   // width multiplier, vertical fullness, centre, corner lift, projection
   [1.106, 0.88, -0.5, 1, 1.3],
-  [0.96, 1.3, 1.5, 0.66, 2.5],
+  [0.96, 0.92, 1.2, 0.66, 1.2],
   [0.95, 1.08, -0.4, -0.18, 0.5],
   [1.055, 1.15, 0.25, 2.05, 1.6],
   [1, 1, 0, 0, 0],
@@ -152,11 +152,18 @@ function proportions(i, x, y, z, X, Y, Z) {
     bell((x / 35) ** 4) *
     bell((y - 1612) / 18) *
     [-0.108, 0.059, 0.055, -0.132, 0, 0.024][i];
+  // Settle the inner brow and lift its tail for a relaxed, friendly look.
+  Y +=
+    front *
+    bell((y - 1706) / 13) *
+    ramp((62 - u) / 12) *
+    min(1, max(-0.75, (u - 28) / 20)) *
+    [2.4, 2.6, 1.2, 2.8, 1.6, 2][i];
   // The smiling references lift the corners and the front of the cheeks
   // together. Give the nose and centre of the upper lip separate anchors.
   const corner = front * bell((u - 28) / 15) * bell((y - 1614) / 14);
   const cheek = front * bell((u - 40) / 21) * bell((y - 1651) / 23);
-  const smile = [2.2, -0.6, -0.3, 2.85, 0, 3.45][i];
+  const smile = [2.9, 2.3, 2.2, 4.4, 0, 4][i];
   Y += smile * (corner + 0.55 * cheek);
   Z += smile * (0.65 * cheek - 0.48 * corner);
   // Match the side views along the bridge and the round of the tip.

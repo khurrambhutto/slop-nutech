@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { browserTest, gamePage } from "./browser.mjs";
-import { round } from "../social.js";
-import { friendlySpar } from "../punch.js";
+import { round } from "../src/play/social.js";
+import { friendlySpar } from "../src/play/punch.js";
 import { Object3D, Vector3 } from "three";
-import { companions } from "../companions.js";
+import { companions } from "../src/characters/companions.js";
 
 // All five friends should keep up with a sprint without snapping to the player.
 for (const dt of [1 / 60, 0.052]) {

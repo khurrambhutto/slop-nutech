@@ -53,6 +53,8 @@ const js = read(jsPath)
   .toString()
   .replace(/<\/script/gi, "<\\/script");
 html = html
+  .replace(/<!-- web only -->[\s\S]*?<!-- \/web only -->/g, "")
+  .replace(/<a id="guideLink"[^>]*>[^<]*<\/a>/, "")
   .replace(/<a id="lineupLink"[^>]*>[^<]*<\/a>/, "")
   .replace(/(?:src|href)="\.\/seal\.png"/g, "data-seal")
   .replace(styles, () => "<style>" + css + "</style>")

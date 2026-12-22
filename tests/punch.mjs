@@ -1,5 +1,5 @@
 import { browserTest, gamePage } from "./browser.mjs";
-import { contact, makePunch } from "../punch.js";
+import { contact, makePunch } from "../src/play/punch.js";
 import assert from "node:assert/strict";
 const npc = (x, y, z, visible = true) => ({
   root: { visible, position: { x, y, z } },

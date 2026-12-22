@@ -1,0 +1,18 @@
+# Slop NUTECH: NUTECH Islamabad virtual tour
+
+> A free 3D walk through the campus of the National University of Technology (NUTECH) in Sector I-12, Islamabad, Pakistan. It runs in a web browser. It is an unofficial student project and is not run by the university.
+
+- Price: free, with no account and no download
+- Works on: desktop and mobile browsers with WebGL 2
+- Places: main gate, main walkway, Academic Block, Labs Block, Admin Block, auditorium, library, reading room, classroom, computer lab, exam lab, café, student lounge, clock tower and Friendship Park
+- Accuracy: modelled from public photos and video. Room positions and sizes are approximate.
+
+## Pages
+
+- [Play the NUTECH virtual tour](https://nutech-campus-roam.pages.dev/): the 3D campus
+- [NUTECH campus tour guide](https://nutech-campus-roam.pages.dev/nutech-campus-tour/): each stop with pictures, a floor list and common questions
+
+## Official source
+
+- [NUTECH website](https://nutech.edu.pk/): admissions, contacts and visits
+- [Source code](https://github.com/khurrambhutto/slop-nutech)

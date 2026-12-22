@@ -406,7 +406,7 @@ export async function sculptHead({
       sides,
     );
   const sphere = (p, dim, c, rot) => ball(c, xyz(p), xyz(dim), rot, "Head", 12);
-  const hair = [0x423734, 0x363133, 0x343035, 0x352e2e, 0x352e2c, 0x332e30][i];
+  const hair = [0x352a26, 0x2b2524, 0x282324, 0x272121, 0x272120, 0x2a2422][i];
   const width = profiles[i][0];
   // Overlapping tapered sections with a broken edge, a soft specular ridge
   // and independent fine flyaways. The root-to-tip paths follow each part.
@@ -470,17 +470,13 @@ export async function sculptHead({
         for (let j = 0; j <= n; j++) {
           const t = j / n;
           fiber.push(
-            point(
-              t,
-              angle + 0.14 * sin(t * 4 + phase),
-              1.07 + random() * 0.164,
-            ),
+            point(t, angle + 0.14 * sin(t * 4 + phase), 1.03 + random() * 0.07),
           );
         }
         tube(
           fiber,
           (t) => (0.27 + style * 0.052) * sin(t * PI) ** 0.55,
-          shade(hair, (0.9 + random() * 1.4) * k),
+          shade(hair, (0.8 + random() * 0.5) * k),
           11,
           4,
         );
@@ -901,7 +897,7 @@ export async function sculptHead({
       const beard = facialHair(i, bx, by, bz);
       if (
         random() > beard ||
-        beard < 0.19 ||
+        beard < 0.42 ||
         y < 1543 + (98 - z) * 0.72 ||
         (abs(bx) < 31 && by > 1599 && by < 1624)
       )

@@ -622,6 +622,54 @@ function browCurve(b, u) {
   return { y, dy, thick };
 }
 
+// Two leftovers of the source texture show on every friend: a warmer strip of
+// neck outside the repainted area, and loose curls on one side of the hairline.
+function tidy(data, W, H, k) {
+  const at = (x, y) => 3 * (Math.round(y * k) * W + Math.round(x * k));
+  const inside = [0, 0, 0],
+    outside = [0, 0, 0];
+  for (let y = 226; y < 300; y++)
+    for (const side of [0, 1])
+      for (let d = 2; d < 8; d++)
+        for (let c = 0; c < 3; c++) {
+          const edge = side ? 461 : 51,
+            step = side ? -d : d;
+          inside[c] += data[at(edge + step, y) + c];
+          outside[c] += data[at(edge - step, y) + c];
+        }
+  const gain = inside.map((v, c) => v / outside[c]);
+  for (let r = Math.round(200 * k); r < 384 * k; r++)
+    for (let q = 0; q < W; q++) {
+      const x = q / k,
+        y = r / k;
+      const t = max(
+        soft((51.6 - x) / 0.8),
+        soft((x - 460.6) / 0.8),
+        soft((y - 344.6) / 0.8),
+      );
+      const j = 3 * (r * W + q);
+      // Skin only: the cropped hair above the nape is dark.
+      const skin = t * soft((data[j] - 70) / 60);
+      for (let c = 0; c < 3; c++)
+        data[j + c] = min(255, data[j + c] * mix(1, gain[c], skin));
+    }
+  const copy = Buffer.from(data);
+  for (let r = Math.round(72 * k); r < 98 * k; r++)
+    for (let q = Math.round(304 * k); q < 336 * k; q++) {
+      const x = q / k,
+        y = r / k;
+      const t =
+        soft((x - 304) / 5) *
+        soft((336 - x) / 5) *
+        soft((y - 72) / 5) *
+        soft((98 - y) / 5);
+      const j = 3 * (r * W + q),
+        m = 3 * (r * W + (W - 1 - q));
+      for (let c = 0; c < 3; c++)
+        data[j + c] = mix(copy[j + c], copy[m + c], t);
+    }
+}
+
 // Paint the rig's UV layout in atlas coordinates. All marks are generated from
 // curves and procedural noise. The layout keeps the original eye sockets and mouth cavity.
 export async function complexion(base, i) {
@@ -1157,7 +1205,10 @@ export async function complexion(base, i) {
           lipTargetR = lipTargetR * lift + lipVertTex;
           lipTargetG = lipTargetG * lift + lipVertTex * 0.7;
           lipTargetB = lipTargetB * lift + lipVertTex * 0.7;
-          lipMix = totalLip * P.blend;
+          lipTargetR = mix(lipTargetR, 166, 0.45);
+          lipTargetG = mix(lipTargetG, 112, 0.45);
+          lipTargetB = mix(lipTargetB, 98, 0.45);
+          lipMix = totalLip * P.blend * 0.8;
         }
       }
 
@@ -1253,6 +1304,7 @@ export async function complexion(base, i) {
     }
   }
 
+  tidy(data, W, H, k);
   tex.setImage(
     await sharp(data, {
       raw: { width: W, height: H, channels: 3 },

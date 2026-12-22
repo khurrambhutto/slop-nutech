@@ -5,8 +5,8 @@ import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { MeshoptDecoder } from "meshoptimizer";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
-import { locomotion } from "../motion.js";
-import { poseRig } from "../poses.js";
+import { locomotion } from "../src/characters/motion.js";
+import { poseRig } from "../src/characters/poses.js";
 
 await MeshoptDecoder.ready;
 const io = new NodeIO()

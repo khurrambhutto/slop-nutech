@@ -44,7 +44,12 @@ export function finishGarment({
             0.039 * v +
             0.008 * Math.sin(u * 6 + side * 0.55) * f;
           const roll = Math.sin(v * Math.PI);
-          const depth = 0.003 + 0.011 * roll + 0.003 * side * f;
+          // The free end tucks under the opposite fold.
+          const tuck = Math.min(1, u / 0.16);
+          const depth =
+            0.003 +
+            (0.011 * roll + 0.003 * side * f) * tuck -
+            0.012 * (1 - tuck);
           const pt = surface(theta, y, depth);
           const k = Math.min(1, Math.max(0, (y - 1.457) / 0.094));
           pt[3] = { Neck: k * 0.38, Spine2: 1 - k * 0.38 };
@@ -60,62 +65,6 @@ export function finishGarment({
         false,
       );
     }
-    // Two overlapping print blocks and a muted disk on Khurram's hoodie.
-    grid(
-      48,
-      10,
-      0x92938c,
-      (a, v) =>
-        surface(
-          0.018 + v * 0.318 * Math.cos(a),
-          1.255 + v * 0.062 * Math.sin(a),
-          0.0018,
-        ),
-      true,
-      true,
-    );
-    mark(0x766e62, -0.315, 1.338, 0.212, 0.044, 0.0027, 6);
-    mark(0x766e62, -0.315, 1.288, 0.212, 0.006, 0.0027);
-    mark(0x594f46, 0.008, 1.355, 0.295, 0.131, 0.0032, 12);
-    const font = {
-      C: [7, 4, 4, 4, 7],
-      R: [6, 5, 6, 5, 5],
-      E: [7, 4, 6, 4, 7],
-      A: [2, 5, 7, 5, 5],
-      T: [7, 2, 2, 2, 2],
-      I: [7, 2, 2, 2, 7],
-      V: [5, 5, 5, 5, 2],
-      "-": [0, 0, 7, 0, 0],
-    };
-    function line(word, y) {
-      for (let k = 0; k < word.length; k++)
-        font[word[k]].forEach((bits, row) => {
-          for (let c = 0; c < 3; c++)
-            if (bits & (4 >> c))
-              mark(
-                0xf4ecdc,
-                0.035 + 0.046 * k + 0.0115 * c,
-                y - 0.0039 * row,
-                0.01165,
-                0.00395,
-                0.0042,
-                1,
-              );
-        });
-    }
-    line("CREA-", 1.274);
-    line("TIVE", 1.249);
-    for (let row = 0; row < 3; row++)
-      for (let k = 0; k < [8, 4, 9][row]; k++)
-        mark(
-          0xddd5be,
-          0.034 + k * 0.027,
-          1.341 - 0.009 * row,
-          0.019,
-          0.004,
-          0.0043,
-          1,
-        );
   }
   if (i === 0) {
     for (const side of [-1, 1]) {

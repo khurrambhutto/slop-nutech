@@ -17,7 +17,7 @@ npm start
 
 Open the URL printed by Vite. Build the static site with `npm run build`. The files in `dist/` are ready for a web server. Hardware acceleration is recommended.
 
-Web and portable builds use Meshopt to compress the six playable models from about 68 MB to 31 MB. The development server uses the original files in `public/friends/`. If a campus asset fails to load, choose **Try again** to reload the game.
+Web and portable builds use Meshopt to compress the six playable models. The development server uses the original files in `public/friends/`. If a campus asset fails to load, choose **Try again** to reload the game.
 
 Run `npm run portable` to create `dist/Slop-NUTECH.html`. Open that one file directly in Chrome or Edge to play offline. It includes the models, fonts, textures and game code. A normal site build clears this file, so run the portable command last.
 
@@ -95,7 +95,7 @@ The game includes the generated `public/art/campus/models.glb`. The editable sho
 4. [audience.mjs](assets/source/audience.mjs) creates smaller index buffers for distant audience members. They share the original character textures and vertex data.
 5. [materials.mjs](assets/source/materials.mjs) converts the [source textures](assets/materials) to WebP at their original dimensions. The brick normal map stays in JPEG format to preserve fine surface detail.
 
-The six rigged models in `public/friends/` use the existing Rocketbox skeleton and animation clips. [The generator](scripts/characters/sculpt.mjs) uses the local base model, procedural clothing and precomputed rig deformations. Run `npm run friends:build` to rebuild and recalibrate standing height. This needs Chrome for the calibration step. Edit [proportions.js](proportions.js) to adjust estimated heights. The reference photos and raw face landmarks are not required.
+The six rigged models in `public/friends/` use the existing Rocketbox skeleton and animation clips. [The generator](scripts/characters/sculpt.mjs) uses the local base model, procedural clothing and precomputed rig deformations. Run `npm run friends:build` to rebuild and recalibrate standing height. This needs Chrome for the calibration step. Edit [proportions.js](proportions.js) to adjust estimated heights. The reference photos and raw face landmarks are not required. The sources stay at full precision. `npm run build` runs [pack-friends.mjs](scripts/pack-friends.mjs), which compresses the copies in `dist/friends` with Meshopt and 16-bit positions, from 68 MB to 19 MB.
 
 ## Verification
 

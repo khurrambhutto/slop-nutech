@@ -39,10 +39,40 @@ const canvas = $("world"),
   camera = new T.PerspectiveCamera(70, 1, 0.045, 370);
 const renderer = new T.WebGLRenderer({
   canvas,
-  antialias: true,
+  // createFinish renders every frame through its own multisampled target.
+  antialias: false,
   powerPreference: "high-performance",
 });
 const drawScene = createFinish(renderer, camera);
+// Chromium can drop the WebGL context when the GPU runs out of memory or its
+// process restarts. Three.js restores its state; refresh the cached shadows
+// and offer a reload if the browser does not hand the context back.
+const graphicsNotice = document.createElement("div");
+graphicsNotice.id = "graphicsLost";
+graphicsNotice.hidden = true;
+graphicsNotice.innerHTML =
+  "<strong>Restoring graphics…</strong><button>Reload</button>";
+graphicsNotice.querySelector("button").onclick = () => location.reload();
+document.body.append(graphicsNotice);
+let restoreTimer;
+canvas.addEventListener("webglcontextlost", (e) => {
+  e.preventDefault();
+  graphicsNotice.hidden = false;
+  graphicsNotice.querySelector("button").hidden = true;
+  clearTimeout(restoreTimer);
+  restoreTimer = setTimeout(() => {
+    graphicsNotice.querySelector("strong").textContent =
+      "The browser stopped the 3D view.";
+    graphicsNotice.querySelector("button").hidden = false;
+  }, 4000);
+});
+canvas.addEventListener("webglcontextrestored", () => {
+  clearTimeout(restoreTimer);
+  graphicsNotice.hidden = true;
+  graphicsNotice.querySelector("strong").textContent = "Restoring graphics…";
+  renderer.shadowMap.needsUpdate = true;
+  sun.shadow.needsUpdate = true;
+});
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.autoUpdate = false;
 renderer.shadowMap.type = T.PCFShadowMap;
@@ -690,7 +720,7 @@ pad.onlostpointercapture = () => {
   stickX = stickZ = 0;
   pad.firstChild.style.transform = "";
 };
-function clear(x, z, r, camera = false) {
+function clear(x, z, r, camera = false, y = floorY) {
   // Test the doorway on both sides of the shell before exterior wall padding.
   if (inAdmin(x, z) || inAdmin(pos.x, pos.z))
     return admin.pass(x, z, r, camera);
@@ -702,8 +732,8 @@ function clear(x, z, r, camera = false) {
   const d = -z - 128,
     u = x + 7;
   if (d >= 0 && Math.abs(u) < 27 && d <= 18.2) {
-    if (floorY < base - 0.3) return false;
-    return interior.pass(u, d, floorY, r, camera);
+    if (y < base - 0.3) return false;
+    return interior.pass(u, d, y, r, camera);
   }
   if (
     camera &&
@@ -725,7 +755,7 @@ function clear(x, z, r, camera = false) {
     (u < cafeEntry.doorRight - r || (pos.z > -124.53 && -d > 3.47));
   if (
     area &&
-    (d > 0 || floorY > base + 0.1 || (Math.abs(u) > 2.53 && !cafeExit))
+    (d > 0 || y > base + 0.1 || (Math.abs(u) > 2.53 && !cafeExit))
   )
     return false;
 
@@ -743,11 +773,11 @@ const down = (...codes) => +codes.some((c) => keys.has(c));
 let headPhase = 0,
   bounce = 0,
   tilt = 0;
-function terrain(x, z) {
+function terrain(x, z, y = floorY) {
   if (inAdmin(x, z)) return adminHeight(x, z);
 
-  if (z <= -128 && z >= -146.2 && Math.abs(x + 7) < 23 && floorY >= base - 0.3)
-    return interior.elevation(x + 7, -z - 128, floorY);
+  if (z <= -128 && z >= -146.2 && Math.abs(x + 7) < 23 && y >= base - 0.3)
+    return interior.elevation(x + 7, -z - 128, y);
   const u = x + 7,
     v = z + 128;
   const { left, right, foot, inner, outer } = cafeEntry;
@@ -1010,6 +1040,7 @@ function surface(x = pos.x, y = pos.y, z = pos.z) {
     return "tile";
   if (y >= base - 0.3 && d >= 0 && Math.abs(u) < 23) {
     if (d > 9.6 && d < 12.4 && Math.abs(u) < 2.5) return "metal";
+    if (interior.inCore(u, d)) return "stair";
     if (floorAt(y) >= 6) return "carpet";
     if (floorAt(y) < 4 && interior.stair(u, d)) return "stair";
     return "tile";
@@ -1084,13 +1115,18 @@ function drawMap(big = false, highlight = -1) {
   );
   if (!big) {
     if (!climb && !interior.riding()) travel.track(pos, area);
-    const stop = stops.find((s) => s.floor === floorAt(floorY));
+    const stop = stops.find((s) => s.floor === floorAt(floorY)),
+      storey = Math.floor((floorY - base) / level + 0.05);
     $("floorLabel").textContent = interior.riding()
       ? "Academic Block"
       : office
         ? "Admin Block"
         : area
-          ? stop.label + (stop.floor === 7 ? " · Library" : "")
+          ? area === "Stairwell"
+            ? storey
+              ? "Level " + storey
+              : "Ground floor"
+            : stop.label + (stop.floor === 7 ? " · Library" : "")
           : "Campus";
     document.querySelector("#location strong").textContent = interior.riding()
       ? "Lift · " + (interior.destination() || "G")
@@ -1250,6 +1286,12 @@ async function startCampus() {
     ]);
     statusText.textContent = "Preparing characters";
     progress.removeAttribute("value");
+    // Parallel shader compilation keeps the page responsive on first entry.
+    try {
+      await drawScene.compile(scene);
+    } catch (error) {
+      console.warn(error);
+    }
     await new Promise(requestAnimationFrame);
     picker.init();
     loading.remove();

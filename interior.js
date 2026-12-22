@@ -4,7 +4,21 @@ import { Reflector } from "three/addons/objects/Reflector.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { paint } from "./campus";
 
-import { base, level, stops, floorAt, besideCafe, cafeEntry } from "./floors";
+import {
+  base,
+  level,
+  stops,
+  floorAt,
+  besideCafe,
+  cafeEntry,
+  inCore,
+  coreHeight,
+  corePass,
+  besideCore,
+  touchesCore,
+  nearestStop,
+} from "./floors";
+import { stairCore } from "./stairs";
 import { exam } from "./exam";
 import { cafe } from "./cafe";
 import { library, stairwell } from "./library";
@@ -214,6 +228,7 @@ export function makeInterior(scene) {
     opacity: 0.64,
   });
   function downlight(x, y, d) {
+    if (touchesCore(x, d, 0.3, 0.3)) return;
     C(x, y, d, 0.235, 0.035, 0.235, silver);
     C(x, y - 0.024, d, 0.19, 0.028, 0.19, "#fff8e4", light);
     if (Math.abs(x) < 7.5 && y < 10) {
@@ -299,13 +314,17 @@ export function makeInterior(scene) {
     if (i) hit(0, 0.08, 3.6, 0.2, 1);
   }
 
-  B(0, 8.54, 9, 15.4, 0.25, 18, ivory);
+  // The roof, beams and gallery stop at the stair core walls.
+  besideCore(0, 9, 15.4, 18, (x, d, w, l) => B(x, 8.54, d, w, 0.25, l, ivory));
   for (let x = -6; x <= 6; x += 3)
     for (let d = 1.5; d <= 17; d += 3) downlight(x, 8.39, d);
-  for (let d of [3, 7.6, 14.9]) B(0, 8.28, d, 15, 0.3, 0.33, ivory);
+  for (let d of [3, 7.6, 14.9])
+    besideCore(0, d, 15, 0.33, (x, d, w, l) => B(x, 8.28, d, w, 0.3, l, ivory));
   function slab(x, d, w, l) {
-    B(x, 4.11, d, w, 0.27, l, ivory);
-    B(x, 3.944, d, w, 0.074, l, "#dfd5bf");
+    besideCore(x, d, w, l, (x, d, w, l) => {
+      B(x, 4.11, d, w, 0.27, l, ivory);
+      B(x, 3.944, d, w, 0.074, l, "#dfd5bf");
+    });
   }
   slab(0, 1.26, 15, 2.52);
   slab(0, 16.5, 15, 3);
@@ -441,7 +460,7 @@ export function makeInterior(scene) {
     ink,
     ivory,
   );
-  for (const x of [-5.7, -3.14, 3.04]) pot(x, 9.12, 0, 1.16);
+  pot(3.04, 9.12, 0, 1.16);
   for (let x of [-6.85, 6.85]) pot(x, 0.73, 1);
   label(
     0,
@@ -981,6 +1000,7 @@ export function makeInterior(scene) {
   const chaiReady = cafe(kit);
   exam(kit);
   library(kit);
+  stairCore(kit);
   const ready = Promise.all([...extras.values()].map((batch) => batch.build()));
   zone = "atrium";
   // Recessed daylight bays, suspended acoustic fins and door numbers.
@@ -1114,7 +1134,9 @@ export function makeInterior(scene) {
   }
   for (const s of [-1, 1]) {
     for (let i = 0; i < 8; i++)
-      B(s * (6.96 - i * 0.27), 8.23, 9, 0.089, 0.265, 16.74, "#be8864", wood);
+      besideCore(s * (6.96 - i * 0.27), 9, 0.089, 16.74, (x, d, w, l) =>
+        B(x, 8.23, d, w, 0.265, l, "#be8864", wood),
+      );
   }
 
   // Soft contact and light pools are baked once. Polished lobby tiles also reflect
@@ -1227,6 +1249,10 @@ export function makeInterior(scene) {
         );
     };
     function floor(x, d, w, l) {
+      if (i) return besideCore(x, d, w, l, plane);
+      plane(x, d, w, l);
+    }
+    function plane(x, d, w, l) {
       const g = new T.PlaneGeometry(w, l),
         uv = g.attributes.uv;
       for (let k = 0; k < 4; k++)
@@ -1298,9 +1324,11 @@ export function makeInterior(scene) {
     });
     section(zone).add(m);
   }
-  // The lobby stairs connect G and 1 only. The upper library has its own stair.
+  // The lobby stairs connect G and 1. The stair core beside the lifts climbs
+  // to every level, and the library also has a spiral between 6 and 7.
   const stair = (x, d) => x > 3.5 && x < 6.5 && d >= 7.5 && d <= 15;
   function elevation(x, d, y) {
+    if (inCore(x, d)) return base + coreHeight(x, d, y - base);
     if (floorAt(y) >= 4) return base + level * floorAt(y);
     if (stair(x, d)) return base + ((d - 7.5) * level) / 7.5;
     return base + (y >= base + level - 0.33 ? level : 0);
@@ -1308,6 +1336,7 @@ export function makeInterior(scene) {
   function pass(x, d, y, r, camera = false) {
     if (d < 0 && (x > cafeEntry.turn || d < -5.4)) return true;
     if (Math.abs(x) > 22.92 - r || d > 17.91 - r) return false;
+    if (inCore(x, d)) return corePass(x, d, y, r, camera);
     const floor = floorAt(y);
     if (d > 9.52 && d < 12.39 && Math.abs(x) < 2.6) {
       const lift = elevator[+(x > 0)];
@@ -1366,7 +1395,7 @@ export function makeInterior(scene) {
   function update(dt, pos, quality, floorY, camera, frustum) {
     const x = pos.x + 7,
       d = -pos.z - 128,
-      floor = floorAt(floorY);
+      floor = inCore(x, d) ? nearestStop(floorY) : floorAt(floorY);
     const distance = Math.hypot(x, Math.min(0, d));
     backing.material.opacity = T.MathUtils.smoothstep(distance, 5, 15);
     backing.visible = d < 0 && backing.material.opacity > 0.001;
@@ -1411,6 +1440,7 @@ export function makeInterior(scene) {
         ? lift === ride
         : lift.at === floor && lift.open > 0.001;
     const visible = {
+      core: true,
       atrium: teaching,
       lab:
         teaching &&
@@ -1479,6 +1509,7 @@ export function makeInterior(scene) {
     interact,
     blocks,
     stair,
+    inCore,
     tickLifts,
     selectFloor,
     riding: () => !!ride,

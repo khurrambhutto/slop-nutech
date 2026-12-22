@@ -1812,3 +1812,29 @@ dialog[data-mode="chat"][open]::backdrop {
     padding-inline: 12px;
   }
 }
+
+/* Shown only while the browser has taken the WebGL context away. */
+#graphicsLost {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  background: #142a34e6;
+  font-size: 18px;
+}
+#graphicsLost[hidden] {
+  display: none;
+}
+#graphicsLost button {
+  font: inherit;
+  color: #142a34;
+  background: var(--gold);
+  border: 0;
+  border-radius: 999px;
+  padding: 10px 28px;
+  cursor: pointer;
+}

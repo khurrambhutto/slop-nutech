@@ -272,22 +272,48 @@ export function characterPicker(friends, choose) {
     loaded: ready,
     portrait(friend) {
       const i = friends.indexOf(friend);
-      return portraits[i] || portrait(i);
+      return portraits[i];
     },
     init() {
       renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = T.PCFShadowMap;
-      // Only the player's HUD badge needs a portrait before the first visit.
-      portrait(0);
+      // Draw every portrait now, while the context is alive.
+      for (let i = 0; i < homes.length; i++) portrait(i);
       badge(0);
       new ResizeObserver(() => draw()).observe(canvas);
+      // The portraits are drawn now. Release this second WebGL context and
+      // its copies of all six characters until the picker is visible again,
+      // which keeps GPU memory low on phones. Three.js restores it on demand.
+      const section = canvas.closest("section");
+      let asleep = false;
+      const sleep = () => {
+        const hidden = section.hidden || !section.closest("dialog")?.open;
+        if (hidden === asleep) return;
+        asleep = hidden;
+        if (hidden) {
+          cancelAnimationFrame(loop);
+          loop = 0;
+          renderer.forceContextLoss();
+        } else renderer.forceContextRestore();
+      };
+      canvas.addEventListener("webglcontextrestored", () => {
+        renderer.shadowMap.needsUpdate = true;
+        draw();
+        animate();
+      });
+      const watch = new MutationObserver(sleep);
+      watch.observe(section, { attributes: true, attributeFilter: ["hidden"] });
+      watch.observe(section.closest("dialog"), {
+        attributes: true,
+        attributeFilter: ["open"],
+      });
+      sleep();
       this.ready = true;
     },
     open(player, wins) {
       if (!roster.children.length) {
         for (const [i, [name]] of homes.entries()) {
-          if (!portraits[i]) portrait(i);
           const button = document.createElement("button");
           const title = document.createElement("b");
           title.textContent = name;

@@ -187,7 +187,7 @@ export function companions(clear, terrain, people) {
   function free(friend, x, y, z, pos) {
     return (
       !overlaps(x, y, z, pos) &&
-      clear(x, z, 0.27) &&
+      clear(x, z, 0.27, false, y) &&
       !people.some(
         (p) =>
           p !== friend && p.root.visible && overlaps(x, y, z, p.root.position),
@@ -237,7 +237,7 @@ export function companions(clear, terrain, people) {
       }
       const last = trail.at(-1);
       if (!last || Math.hypot(pos.x - last.x, pos.z - last.z) > 0.13)
-        trail.push(new Vector3(pos.x, terrain(pos.x, pos.z), pos.z));
+        trail.push(new Vector3(pos.x, pos.y, pos.z));
       if (trail.length > 85) trail.shift();
       let target = trail[0];
       while (
@@ -250,14 +250,15 @@ export function companions(clear, terrain, people) {
       const dx = target.x - p.x,
         dz = target.z - p.z;
       const dist = Math.hypot(dx, dz);
-      const gap = Math.hypot(pos.x - p.x, pos.z - p.z);
+      // Count height too, or a friend one flight down thinks they've arrived.
+      const gap = p.distanceTo(pos);
       const pace = MathUtils.clamp((gap - 1.05 - index * 0.78) * 5, 0, 5.6);
       const step = Math.min(dist, pace * dt);
       let speed = 0;
       if (step && !friend.countering) {
         const x = p.x + (dx * step) / dist,
           z = p.z + (dz * step) / dist;
-        const y = terrain(x, z);
+        const y = terrain(x, z, p.y);
         if (free(friend, x, y, z, pos)) {
           p.set(x, y, z);
           speed = step / dt;

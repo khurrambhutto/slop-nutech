@@ -1,5 +1,5 @@
 import { hills } from "./prints";
-import { level } from "./floors";
+import { level, besideCore } from "./floors";
 
 const pi = Math.PI,
   ink = "#293437",
@@ -157,7 +157,8 @@ export function library({
       ivory,
     );
     for (const s of [-1, 1]) {
-      plant(s * 3.33, 10.24, i, 1.31);
+      // The stair core replaces the west plant beside the lifts.
+      if (s > 0) plant(s * 3.33, 10.24, i, 1.31);
       B(6.61 * s, a + 2.12, 12.01, 0.36, 4.25, 11.86, "#e9e8d7");
       hit(6.61 * s, 12.01, 0.37, 11.9, i);
       B(6.61 * s, a + 2.07, 1.31, 0.36, 4.12, 2.64, "#e4e5cc");
@@ -224,8 +225,11 @@ export function library({
     [(-23 + west) / 2, 10.02, 23 + west, far - near],
     [(23 + east) / 2, 10.02, 23 - east, far - near],
   ]) {
-    B(x, upper - 0.089, d, w, 0.171, l, "#ece8de");
-    B(x, upper - 0.201, d, w, 0.066, l, x < 0 ? "#c2c88a" : "#eeeee5");
+    const tint = x < 0 ? "#c2c88a" : "#eeeee5";
+    besideCore(x, d, w, l, (x, d, w, l) => {
+      B(x, upper - 0.089, d, w, 0.171, l, "#ece8de");
+      B(x, upper - 0.201, d, w, 0.066, l, tint);
+    });
   }
   B(
     (west + east) / 2,

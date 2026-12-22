@@ -6,7 +6,7 @@
     "test": "node tests/collision.mjs && node check.mjs",
     "start": "vite --host 127.0.0.1",
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && node scripts/pack-friends.mjs",
     "benchmark": "node perf.mjs",
     "friends:build": "node scripts/characters/sculpt.mjs && node tests/friends-standing.mjs --write",
     "friends:test": "node tests/friends-check-portraits.mjs && node tests/friends-standing.mjs && node tests/friends-check-lineup.mjs && node tests/friends-gait-test.mjs && node tests/friends-test.mjs",
@@ -20,7 +20,7 @@
     "test:campus": "node tests/campus.mjs",
     "test:interface": "node tests/interface.mjs",
     "test:graphics": "node tests/graphics.mjs",
-    "portable": "npm run build -- --mode portable && node scripts/portable.mjs",
+    "portable": "vite build --mode portable && node scripts/pack-friends.mjs && node scripts/portable.mjs",
     "test:portable": "node tests/portable.mjs",
     "test:auditorium": "node tests/auditorium.mjs"
   },
@@ -31,15 +31,15 @@
   "dependencies": {
     "@fontsource/barlow-condensed": "^5.3.1",
     "@fontsource/inter": "^5.3.1",
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
     "@playwright/test": "^1.66.0",
+    "meshoptimizer": "^1.1.1",
     "three": "^0.187.0",
     "vite": "^8.4.2"
   },
   "devDependencies": {
-    "@gltf-transform/core": "^4.5.1",
-    "@gltf-transform/extensions": "^4.5.1",
-    "@gltf-transform/functions": "^4.5.1",
-    "meshoptimizer": "^1.1.1",
     "prettier": "^3.10.2",
     "sharp": "^0.35.6"
   }
